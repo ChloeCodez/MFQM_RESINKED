@@ -64,6 +64,7 @@ FirstPersonModel uses the current frame's foot positions. 3D Skin Layers uses th
 The in-game mod list uses the embedded 256 x 256 icon with `logoBlur=false`. Launchers such as PCL2 may show a default icon until they match a Modrinth or CurseForge listing.
 
 - **Struggle.** Move or make short jumps. The dedicated key is off by default to preserve vanilla hand swapping. Enable it in client controls to use **F** or rebind it.
+- **Blob escape.** Hold **Sneak** (Left Shift by default) to work your way out. Blobs keep pulling you in and applying their usual effects while you struggle. Start early and keep holding through each pull. You escape when capture depth reaches zero.
 - **Rescue rope.** Hold the rope and right-click to attach. Hold right-click to reel in or sneak and right-click to pay out. **R** reels in and **X** releases. Both require the rope in hand and can be rebound.
 - **Life jacket.** Sneak while wearing it to suspend buoyancy.
 - **Configuration.** Open MFQM in the Mods menu. Server options cover Creative physics, adhesion distance, boot loss, world generation and tool availability. Recipe toggles support `/reload`. Client settings control global and per-material coating opacity, glue surface ripples and strand limits.

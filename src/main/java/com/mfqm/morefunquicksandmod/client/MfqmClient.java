@@ -174,7 +174,10 @@ public final class MfqmClient {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft minecraft=Minecraft.getInstance();if(minecraft.player==null){inputTicks=0;previousJump=false;previousSneak=false;previousMoving=false;pendingStruggle=false;pendingSwapSuppression=false;ClientFootprintTracker.tick();return;}
         boolean jump=minecraft.screen==null && minecraft.player.input.keyPresses.jump();
-        boolean sneak=minecraft.screen==null && minecraft.player.input.keyPresses.shift();
+        // LocalPlayer.rideTick clears the shift bit before this post-tick event.
+        boolean sneak=minecraft.screen==null && (minecraft.player.input.keyPresses.shift()
+                || (minecraft.player.getVehicle() instanceof com.mfqm.morefunquicksandmod.entity.BlobEntity
+                    && minecraft.options.keyShift.isDown()));
         var keys=minecraft.player.input.keyPresses;
         boolean moving=minecraft.screen==null && (keys.forward() || keys.backward() || keys.left() || keys.right());
         if(inputTicks++%5==0 || jump!=previousJump || sneak!=previousSneak || moving!=previousMoving){ClientNetworking.sendInput(jump,sneak,moving);previousJump=jump;previousSneak=sneak;previousMoving=moving;}

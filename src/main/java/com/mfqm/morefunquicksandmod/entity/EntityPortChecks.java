@@ -110,13 +110,26 @@ public final class EntityPortChecks {
                 player.invulnerableTime=0;
                 mob.damageCaptive(level,player);
                 require(player.getHealth()<player.getMaxHealth(),"capture damage "+mob.kind());
+                player.setInvulnerable(true);
+                float deep=mob.targetDepth();
                 player.setShiftKeyDown(true);
                 mob.tick();
+                player.stopRiding();
+                require(player.getVehicle()==mob && Math.abs(mob.targetDepth()-(deep-.06F))<.0001,
+                        "one sneak tick reduces depth without dismount "+mob.kind());
+                boolean foughtPull=false;
+                for(int t=0;t<3500 && player.isPassenger();t++){
+                    float before=mob.targetDepth();
+                    mob.tick();
+                    if(mob.targetDepth()>before) foughtPull=true;
+                }
+                player.setInvulnerable(false);
+                require(foughtPull,"struggle still faces pulls "+mob.kind());
                 require(!player.isPassenger() && !mob.isVehicle() && mob.targetDepth()==0 && mob.swallowDepth()==0,
                         "sneak releases both sides "+mob.kind());
                 player.setShiftKeyDown(false);
                 player.setHealth(player.getMaxHealth()); player.removeAllEffects();
-                passed.add("classic "+mob.kind()+" low-health contact, smoothing, timed pulls, effects, save/load, damage and sneak release");
+                passed.add("classic "+mob.kind()+" low-health contact, smoothing, timed pulls, effects, save/load, damage and gradual struggle");
             }
             player.setPos(origin.getX()+.5,origin.getY()+.1,origin.getZ()+.5);
             BlobEntity mud=ModEntities.MUDDY_BLOB.get().create(level,EntitySpawnReason.TRIGGERED);require(mud!=null,"mud blob");probes.add(mud);mud.setPos(player.position());

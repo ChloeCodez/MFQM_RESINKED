@@ -43,7 +43,8 @@ public final class AdhesiveClientScene {
     private static final String[] MEDIA={"quicksand","soft_quicksand","mud","quicksand"};
     private static int mediumIndex;
     private static volatile int captureId;
-    private static float firstDepth;
+    private static float firstDepth, struggleStart;
+    private static boolean observedStruggle;
     private static double oldBootChance;
     private static volatile double restingY;
     private static int sample,phase,ticks,acceptedPresses,boardPressRequests;
@@ -427,14 +428,24 @@ public final class AdhesiveClientScene {
                             && game.player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()==10
                             && game.player.hasEffect(MobEffects.SLOWNESS),"client receives original mud effects");
                     MFQM.LOGGER.info("MFQM_CAPTURE_PROGRESS first={} later={} weakness=10 fatigue=10 slow=true",firstDepth,depth);
-                    previousInput=game.player.input;
-                    game.player.input=new net.minecraft.client.player.ClientInput(){
-                        @Override public void tick(){keyPresses=new net.minecraft.world.entity.player.Input(false,false,false,false,false,true,false);}
-                    };
+                    require(!game.options.hideGui && !((BlobEntity)game.player.getVehicle()).showVehicleHealth()
+                            && game.player.jumpableVehicle()==null,"capture keeps survival HUD");
+                    Screenshot.grab(game.gameDirectory,"mfqm-blob-hud.png",game.getMainRenderTarget(),1,
+                            message->MFQM.LOGGER.info("MFQM_BLOB_HUD {}",message.getString()));
+                    game.options.keyShift.setDown(true);
+                    struggleStart=depth;
+                    observedStruggle=false;
                     phase=34;ticks=0;
                 }
                 case 34->{
-                    if(game.player.isPassenger() || ticks<8)return;
+                    if(game.player.getVehicle() instanceof BlobEntity blob){
+                        if(!observedStruggle && ticks>=8 && blob.swallowDepth()<struggleStart && blob.swallowDepth()>0){
+                            observedStruggle=true;
+                            MFQM.LOGGER.info("MFQM_GRADUAL_STRUGGLE mounted=true start={} later={}",struggleStart,blob.swallowDepth());
+                        }
+                        return;
+                    }
+                    require(observedStruggle,"sneak must reduce depth while still mounted");
                     restoreInput(game); serverReady=false;phase=35;ticks=0;
                     execute(game,player->{
                         var mob=player.level().getEntity(captureId);
@@ -446,6 +457,45 @@ public final class AdhesiveClientScene {
                 case 35->{
                     if(!serverReady)return;
                     MFQM.LOGGER.info("MFQM_CAPTURE_ESCAPE_COMPLETE survival=true synchronized=true sneak=true");
+                    phase=36;ticks=0;serverReady=false;
+                    execute(game,player->{
+                        var horse=net.minecraft.world.entity.EntityType.HORSE.create(player.level(),EntitySpawnReason.TRIGGERED);
+                        require(horse!=null,"create horse HUD control");
+                        horse.setTamed(true);
+                        horse.setNoAi(true);
+                        horse.setPos(player.position());
+                        horse.setItemSlot(EquipmentSlot.SADDLE,new ItemStack(net.minecraft.world.item.Items.SADDLE));
+                        require(player.level().addFreshEntity(horse),"spawn horse HUD control");
+                        captureId=horse.getId();
+                        serverReady=true;
+                    });
+                }
+                case 36->{
+                    if(!serverReady || game.level.getEntity(captureId)==null)return;
+                    phase=37;ticks=0;serverReady=false;
+                    execute(game,player->{
+                        require(player.startRiding(player.level().getEntity(captureId),true,true),"mount horse control");
+                        serverReady=true;
+                    });
+                }
+                case 37->{
+                    if(!serverReady || !game.player.isPassenger() || ticks<15)return;
+                    require(game.player.getVehicle() instanceof net.minecraft.world.entity.LivingEntity horse
+                            && horse.showVehicleHealth() && game.player.jumpableVehicle()!=null,"horse HUD preserved");
+                    phase=38;ticks=0;serverReady=false;
+                    Screenshot.grab(game.gameDirectory,"mfqm-horse-hud.png",game.getMainRenderTarget(),1,
+                            message->game.execute(()->{
+                                MFQM.LOGGER.info("MFQM_HORSE_HUD {}",message.getString());
+                                execute(game,player->{
+                                    var mount=player.getVehicle();
+                                    player.stopRiding();
+                                    if(mount!=null)mount.discard();
+                                    serverReady=true;
+                                });
+                            }));
+                }
+                case 38->{
+                    if(!serverReady)return;
                     MFQM.LOGGER.info("MFQM_ADHESIVE_SCENE_COMPLETE screenshots=4 acceptedF={} realNetwork=true survival=true repeatRejected=true sustainedJump=true creativeJump=true boardJump=true releasedBoardJump=true depletedBoardJump=true",acceptedPresses);
                     finish(game);
                 }
@@ -492,7 +542,7 @@ public final class AdhesiveClientScene {
         if(running){running=false;ModConfig.CLIENT.forceFirstPerson.set(oldFirstPerson);ModConfig.SERVER.bootLossChance.set(oldBootChance);ModConfig.SERVER.creativeGroundPhysics.set(oldCreativeGroundPhysics);ModConfig.CLIENT.enableStruggleKey.set(oldStruggleKey);MfqmClient.takeStrugglePress();}
         game.stop();
     }
-    private static void restoreInput(Minecraft game){if(previousInput!=null && game.player!=null){game.player.input=previousInput;previousInput=null;}}
+    private static void restoreInput(Minecraft game){if(phase==34)game.options.keyShift.setDown(false);if(previousInput!=null && game.player!=null){game.player.input=previousInput;previousInput=null;}}
     private static net.minecraft.client.player.ClientInput heldJumpInput(){return new net.minecraft.client.player.ClientInput(){
         @Override public void tick(){keyPresses=new net.minecraft.world.entity.player.Input(false,false,false,false,true,false,false);}
     };}

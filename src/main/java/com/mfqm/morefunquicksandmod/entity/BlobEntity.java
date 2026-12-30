@@ -106,7 +106,7 @@ public final class BlobEntity extends Monster {
             long age=server.getGameTime()-input.inputTick;
             boolean sneak=victim.isShiftKeyDown() || (input.sneakInput && age>=0 && age<5);
             if (victim.level()!=server || !victim.isAlive()
-                    || victim.isSpectator() || victim.hasInfiniteMaterials() || sneak) {
+                    || victim.isSpectator() || victim.hasInfiniteMaterials()) {
                 releasePassenger(victim);
                 return;
             }
@@ -122,6 +122,15 @@ public final class BlobEntity extends Monster {
                 }
             } else if (server.getGameTime()%(kind==Kind.TAR ? 2 : 4)==0 && random.nextInt(5)==0) {
                 damageCaptive(server,victim);
+            }
+            // Apply the port's struggle to the same target as the classic pulls.
+            // Visible depth lags behind, especially during the first pull.
+            if (sneak) {
+                targetDepth=Math.max(0, targetDepth-.06F);
+                if (targetDepth==0) {
+                    releasePassenger(victim);
+                    return;
+                }
             }
             approachDepth();
             if (kind!=Kind.SAND) QuicksandPhysics.coat(victim,kind.coating,
@@ -201,12 +210,14 @@ public final class BlobEntity extends Monster {
             if (victim.getHealth()<=hp) victim.hurtServer(server,damageSources().generic(),amount);
         } else victim.hurtServer(server,damageSources().drown(),amount);
     }
+    // Vanilla draws hunger only when the vehicle has no visible hearts.
+    @Override public boolean showVehicleHealth() { return false; }
     @Override public boolean shouldRiderSit() { return false; }
     @Override protected void positionRider(Entity passenger, Entity.MoveFunction move) {
         move.accept(passenger, getX(), getY() + getBbHeight() * 0.75 - Math.min(1.5625, swallowDepth() * 0.125), getZ());
     }
     @Override protected boolean canAddPassenger(Entity passenger) { return getPassengers().isEmpty() && passenger instanceof Player; }
-    public boolean preventsDismount() { return isAlive() && !releasing && swallowDepth() > 0.05F; }
+    public boolean preventsDismount() { return isAlive() && !releasing && (targetDepth>0 || swallowDepth()>0); }
     public void rescuePassenger(Entity victim, double strength) {
         if (victim.getVehicle() != this) return;
         float pull=(float)Math.max(.05,strength*8);
