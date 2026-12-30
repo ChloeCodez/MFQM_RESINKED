@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "mfqm:blocks/moss_up",
+    "side": "mfqm:blocks/moss_front"
+  },
+  "render_type": "minecraft:cutout"
+}

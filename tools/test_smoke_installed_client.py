@@ -95,6 +95,7 @@ class InstalledRuntimeTest(unittest.TestCase):
         name = "mfqm-adhesive-hand.png"
         self.assertTrue(screenshot_saved("MFQM_ADHESIVE_SCENE_SAVED 已将截图保存为" + name, name))
         self.assertTrue(screenshot_saved("MFQM_ADHESIVE_SCENE_SAVED Saved screenshot as " + name, name))
+        self.assertTrue(screenshot_saved("MFQM_SURFACE_SAVED Saved screenshot as mfqm-surface-0.png", "mfqm-surface-0.png"))
         self.assertFalse(screenshot_saved("MFQM_ADHESIVE_SCENE_SAVED Failed screenshot", name))
 
 

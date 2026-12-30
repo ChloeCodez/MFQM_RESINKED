@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "mfqm:block/leaves_pile"
+    "model": "mfqm:item/leaves"
   }
 }

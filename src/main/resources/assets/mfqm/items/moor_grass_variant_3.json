@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "mfqm:block/moor_grass_3"
+    "model": "mfqm:item/bog_grass"
   }
 }

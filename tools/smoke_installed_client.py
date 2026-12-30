@@ -21,7 +21,7 @@ import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREENSHOTS = (
+SCREENSHOTS = tuple(f"mfqm-surface-{i}.png" for i in range(5)) + (
     "mfqm-texture-scene.png", "mfqm-texture-flow.png",
     "mfqm-adhesive-glue.png", "mfqm-adhesive-deep.png",
     "mfqm-adhesive-board.png", "mfqm-adhesive-hand.png",
@@ -81,7 +81,7 @@ def prepare_fml_config(path):
 
 def screenshot_saved(text, name):
     # Minecraft's screenshot completion message uses the selected game language.
-    return any(name in line and ("MFQM_TEXTURE_SCENE_SAVED" in line or "MFQM_ADHESIVE_SCENE_SAVED" in line)
+    return any(name in line and ("MFQM_SURFACE_SAVED" in line or "MFQM_TEXTURE_SCENE_SAVED" in line or "MFQM_ADHESIVE_SCENE_SAVED" in line)
                for line in text.splitlines())
 
 
@@ -225,7 +225,7 @@ def run_locked(timeout):
             assert (screenshots / name).is_file() and (screenshots / name).stat().st_size > 1000, "Missing actual screenshot: " + name
             assert screenshot_saved(text, name), "No screenshot completion log: " + name
         assert sha256(installed) == digest, "Installed artifact changed during testing"
-        print("PASS: actual mods JAR, NeoForge client, gameplay assertions, six rendered screenshots; SHA256=" + digest, flush=True)
+        print("PASS: actual mods JAR, NeoForge client, gameplay assertions, eleven rendered screenshots; SHA256=" + digest, flush=True)
         return 0
     finally:
         if process is not None and process.poll() is None:

@@ -5,6 +5,8 @@ import com.mfqm.morefunquicksandmod.blockentity.MechanismBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -35,13 +37,21 @@ public final class MechanismRenderer implements BlockEntityRenderer<MechanismBlo
         state.faces=0;state.amplitude=0.25F;state.variant=0;
         for(var property:state.blockState.getProperties()) if(property.getName().equals("variant") && property instanceof net.minecraft.world.level.block.state.properties.IntegerProperty p)state.variant=state.blockState.getValue(p);
         if(entity.getLevel()!=null){
-            for(Direction face:Direction.values()) if(!entity.getLevel().getBlockState(entity.getBlockPos().relative(face)).isSolidRender())state.faces|=1<<face.ordinal();
+            for(Direction face:Direction.values()) {
+                var neighbor = entity.getLevel().getBlockState(entity.getBlockPos().relative(face));
+                if (!neighbor.isSolidRender() && !(state.kind.equals("larvae") && neighbor.is(state.blockState.getBlock())))
+                    state.faces |= 1 << face.ordinal();
+            }
             if(!entity.getLevel().getEntitiesOfClass(LivingEntity.class,new AABB(entity.getBlockPos()).inflate(1.5)).isEmpty())state.amplitude=0.3F;
         }
     }
     @Override public void submit(State state,PoseStack pose,SubmitNodeCollector collector,CameraRenderState camera){
         int light=state.lightCoords;
-        Identifier texture=Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"textures/blocks/"+(state.kind.equals("larvae")?"larvae":"meat10")+".png");
+        boolean larvae = state.kind.equals("larvae");
+        // The atlas handles the animation strip and its frame timing.
+        var sprite = larvae ? Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS)
+                .getSprite(Identifier.fromNamespaceAndPath(MFQM.MOD_ID, "blocks/larvae")) : null;
+        Identifier texture = larvae ? sprite.atlasLocation() : Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"textures/blocks/meat10.png");
         for(Direction face:Direction.values()){
             if((state.faces & 1<<face.ordinal())==0)continue;
             if(state.kind.equals("blossom") && state.variant>=6 && state.variant<=9){
@@ -49,15 +59,19 @@ public final class MechanismRenderer implements BlockEntityRenderer<MechanismBlo
                 if(face!=requested)continue;
             }
             pose.pushPose();pose.translate(.5,.5,.5);
-            rotate(pose,face);pose.translate(0,0,.501);
-            if(state.kind.equals("larvae")){
+            rotate(pose,face);
+            // Keep even the lowest corner of the moving face outside the baked cube.
+            pose.translate(0,0,larvae ? .519 : .501);
+            if(larvae){
                 float wave=(float)Math.sin(state.time*.12)*.018F;
                 var normal=new Vec3(-wave,wave,1).normalize();
-                collector.submitCustomGeometry(pose,RenderTypes.entityCutoutNoCull(texture),(matrix,vertices)->{
-                    vertex(vertices,matrix,-.5F,-.5F,0,0,1,light,normal);
-                    vertex(vertices,matrix,.5F,-.5F,wave,1,1,light,normal);
-                    vertex(vertices,matrix,.5F,.5F,0,1,0,light,normal);
-                    vertex(vertices,matrix,-.5F,.5F,-wave,0,0,light,normal);
+                collector.submitCustomGeometry(pose,RenderTypes.entityCutoutNoCull(texture),(matrix,buffer)->{
+                    float u0 = sprite.getU(.001F), u1 = sprite.getU(.999F);
+                    float v0 = sprite.getV(.001F), v1 = sprite.getV(.999F);
+                    vertex(buffer,matrix,-.5F,-.5F,0,u0,v1,light,normal);
+                    vertex(buffer,matrix,.5F,-.5F,wave,u1,v1,light,normal);
+                    vertex(buffer,matrix,.5F,.5F,0,u1,v0,light,normal);
+                    vertex(buffer,matrix,-.5F,.5F,-wave,u0,v0,light,normal);
                 });
             }else{
                 int count=state.kind.equals("blossom")?6:3;

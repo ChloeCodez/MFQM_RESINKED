@@ -42,6 +42,8 @@ public final class ModBlocks {
                             .strength(100).randomTicks().sound(SoundType.EMPTY)));
         } else if (id.equals("lure") || id.equals("blossom") || id.equals("meat_wall") || id.equals("larvae")) {
             ENTRIES.put(id, BLOCKS.registerBlock(id, p -> new MechanismBlock(id, p), () -> properties(id)));
+        } else if (id.equals("dense_web")) {
+            ENTRIES.put(id, BLOCKS.registerBlock(id, com.mfqm.morefunquicksandmod.block.DenseWebBlock::new, () -> properties(id)));
         } else {
             ENTRIES.put(id, BLOCKS.registerBlock(id, p -> new LegacyStateBlock(id, p), () -> properties(id)));
         }

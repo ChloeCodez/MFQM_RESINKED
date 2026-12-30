@@ -1,8 +1,5 @@
 {
   "variants": {
-    "variant=0": {
-      "model": "mfqm:block/dense_web"
-    },
     "variant=1": {
       "model": "mfqm:block/dense_web_1"
     },
@@ -47,6 +44,12 @@
     },
     "variant=15": {
       "model": "mfqm:block/dense_web_15"
+    },
+    "variant=0,stacked=false": {
+      "model": "mfqm:block/dense_web"
+    },
+    "variant=0,stacked=true": {
+      "model": "mfqm:block/dense_web_1"
     }
   }
 }

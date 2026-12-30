@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "mfqm:block/tangleroot_moss"
+    "model": "mfqm:item/tangleroot_moss"
   }
 }

@@ -25,6 +25,7 @@ public final class ClientPortChecks {
     private static int previewPass;
     private static volatile boolean sceneBuilt;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
+        if (surfaceView >= 0) { captureSurfaces(Minecraft.getInstance()); return; }
         if (preview) {
             Minecraft game=Minecraft.getInstance();
             if (!sceneBuilt || game.level==null || game.player==null || requestedScreenshot) return;
@@ -128,7 +129,7 @@ public final class ClientPortChecks {
         if (Boolean.getBoolean("mfqm.boundedOnly")) { BoundedAdhesionClientChecks.start(game); return; }
         if (Boolean.getBoolean("mfqm.actionsOnly")) { ViscosityActionChecks.start(game); return; }
         if (Boolean.getBoolean("mfqm.viscosityChecks")) { ViscosityClientChecks.start(game); return; }
-        if (Boolean.getBoolean("mfqm.textureChecks")) { prepareTextureScene(game); return; }
+        if (Boolean.getBoolean("mfqm.textureChecks")) { prepareSurfaces(game); return; }
         game.stop();
     }
     private static void verifyInput(Minecraft game) {
@@ -233,6 +234,70 @@ public final class ClientPortChecks {
         finally {game.setScreen(previous);}
     }
     /** Only used in the copied validation world, never in a normal game. */
+    // Exercise both placed geometry and held items in the isolated texture test world.
+    private static int surfaceView = -1;
+    private static final String[] SURFACES = {"tangleroot_moss", "dense_web", "larvae", "leaves_pile",
+            "custom_lily_pad", "lure", "moor_grass", "tendrils", "blossom_slab"};
+
+    private static void prepareSurfaces(Minecraft game) {
+        var server = game.getSingleplayerServer();
+        var id = game.player.getUUID();
+        game.options.hideGui = false;
+        game.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(id);
+            var level = player.level();
+            level.setDayTime(6000);
+            level.setWeatherParameters(6000, 0, false, false);
+            player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            var base = new net.minecraft.core.BlockPos(100, 253, 0);
+            for (int x = -6; x <= 6; x++) for (int z = -3; z <= 10; z++)
+                level.setBlock(base.offset(x,-1,z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+            var web = ModBlocks.byId("dense_web").defaultBlockState();
+            level.setBlock(base, web, 3);
+            level.setBlock(base.above(), web, 3);
+            require(level.getBlockState(base).getShape(level,base).max(net.minecraft.core.Direction.Axis.Y) == 1, "stacked web");
+            level.removeBlock(base.above(),false);
+            require(Math.abs(level.getBlockState(base).getShape(level,base).max(net.minecraft.core.Direction.Axis.Y) - .8) < .001, "exposed web");
+            level.setBlock(base.east(), web, 3);
+            level.setBlock(base.east().above(), web, 3);
+            level.setBlock(base.west(), ModBlocks.byId("larvae").defaultBlockState(), 3);
+            level.setBlock(base.west(2), ModBlocks.byId("leaves_pile").defaultBlockState(), 3);
+            level.setBlock(base.east(2).above(), ModBlocks.byId("tangleroot_moss").defaultBlockState(), 3);
+            for (int i=0; i<SURFACES.length; i++)
+                player.getInventory().setItem(i,new net.minecraft.world.item.ItemStack(ModItems.byId(SURFACES[i])));
+            player.teleportTo(level,100.5,253,4.5,java.util.Set.of(),180,14,false);
+            game.execute(() -> surfaceView = 0);
+        });
+    }
+
+    private static void captureSurfaces(Minecraft game) {
+        if (requestedScreenshot || game.player == null) return;
+        game.player.getInventory().setSelectedSlot(surfaceView / 2);
+        game.options.setCameraType(surfaceView % 2 == 0 ? net.minecraft.client.CameraType.FIRST_PERSON
+                : net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+        if (++previewTicks < (surfaceView == 0 ? 80 : 22)) return;
+        requestedScreenshot = true;
+        String file = "mfqm-surface-" + surfaceView + ".png";
+        net.minecraft.client.Screenshot.grab(game.gameDirectory,file,game.getMainRenderTarget(),1,
+                message -> game.execute(() -> {
+                    MFQM.LOGGER.info("MFQM_SURFACE_SAVED {}",message.getString());
+                    previewTicks = 0;
+                    requestedScreenshot = false;
+                    if (++surfaceView == 4) {
+                        var server = game.getSingleplayerServer();
+                        var id = game.player.getUUID();
+                        server.execute(() -> {
+                            var player = server.getPlayerList().getPlayer(id);
+                            player.teleportTo(player.level(),99.5,253,1.7,java.util.Set.of(),180,36,false);
+                        });
+                    } else if (surfaceView == 5) {
+                        surfaceView = -1;
+                        prepareTextureScene(game);
+                    }
+                }));
+    }
+
     private static void prepareTextureScene(Minecraft game) {
         var server=game.getSingleplayerServer();
         if(server==null || game.player==null){game.stop();return;}

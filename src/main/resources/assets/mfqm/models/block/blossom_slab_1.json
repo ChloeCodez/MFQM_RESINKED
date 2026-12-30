@@ -1,4 +1,5 @@
 {
+  "parent": "minecraft:block/block",
   "textures": {
     "all": "mfqm:blocks/blossom1",
     "particle": "mfqm:blocks/blossom1"
