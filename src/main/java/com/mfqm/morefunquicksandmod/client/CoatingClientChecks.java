@@ -27,6 +27,8 @@ import java.util.UUID;
 public final class CoatingClientChecks {
     private static final String[] PARTS={"head","body","left_arm","right_arm","left_leg","right_leg"};
     private static final ArrayList<RemotePlayer> AVATARS=new ArrayList<>();
+    private static final boolean FGM=Boolean.getBoolean("mfqm.fgmExpected");
+    private static long fgmBefore;
     private static boolean running;
     private static volatile boolean ready,reloaded;
     private static int ticks,phase;
@@ -41,6 +43,7 @@ public final class CoatingClientChecks {
     private static int oldFov;
     private static net.minecraft.client.player.ClientInput oldInput;
     public static void start(Minecraft game) {
+        require(net.neoforged.fml.ModList.get().isLoaded("female_gender_mod")==FGM,"exact FGM presence");
         require(SkinLayerClearance.present()==Boolean.getBoolean("mfqm.coatingSkinLayersExpected"),"exact optional mod presence");
         require(FirstPersonCompatibility.present()==Boolean.getBoolean("mfqm.firstPersonExpected"),"exact FirstPersonModel presence");
         require(net.neoforged.fml.ModList.get().isLoaded("notenoughanimations")==Boolean.getBoolean("mfqm.coatingAnimationsExpected"),"exact optional animation mod presence");
@@ -87,6 +90,7 @@ public final class CoatingClientChecks {
                         var avatar=new RemotePlayer(game.level,new GameProfile(new UUID(0,seed),new String[]{"WideDry","WideGlue","SlimDry","SlimGlue"}[i])) {
                             @Override public boolean isModelPartShown(PlayerModelPart part){return true;}
                         };
+                        if(FGM)configureFgm(avatar,i<2?.42F:.75F);
                         avatar.setId(50000+i);require(game.level.getEntity(avatar.getId())==null,"isolated fixture ID available");
                         avatar.setPos(180.5+i*2,253,5.5);avatar.setYRot(180);avatar.yBodyRot=180;avatar.yHeadRot=180;
                         avatar.setOldPosAndRot();avatar.setNoGravity(true);avatar.setOnGround(true);game.level.addEntity(avatar);AVATARS.add(avatar);
@@ -97,6 +101,9 @@ public final class CoatingClientChecks {
                 case 1->{
                     coatAvatars(10);if(ticks<45)return;
                     require(GlueCoatingRenderer.detailedSubmissions()>submissions+30,"real rendered body submits voxel geometry");
+                    if(FGM)require(FgmCoating.leftCount>0 && FgmCoating.rightCount>0,"both FGM sides rendered");
+                    else require(FgmCoating.leftCount+FgmCoating.rightCount==0,"no FGM layers without FGM");
+                    MFQM.LOGGER.info("MFQM_FGM_CHECK present={} left={} right={}",FGM,FgmCoating.leftCount,FgmCoating.rightCount);
                     if(SkinLayerClearance.present())for(var avatar:AVATARS)verifySkinMesh(game,avatar);
                     verifyCloseFit(game);if(!SkinLayerClearance.present())verifyFlatLod(game);
                     screenshot(game,"mfqm-glue-coating-"+(SkinLayerClearance.present()?"skinlayers":"vanilla")+".png");
@@ -106,10 +113,12 @@ public final class CoatingClientChecks {
                 case 2->{
                     coatAvatars(3);if(ticks<20)return;
                     require(GlueCoatingRenderer.flatSubmissions()>flat,"disabled 3D uses flat geometry outside skin layers");
+                    fgmBefore=FgmCoating.leftCount;
                     ModConfig.CLIENT.glueCoating3d.set(true);game.reloadResourcePacks().thenRun(()->reloaded=true);phase=3;ticks=0;
                 }
                 case 3->{
                     coatAvatars(3);if(!reloaded || game.getOverlay()!=null || ticks<35)return;
+                    require(FgmCoating.leftCount==fgmBefore,"leg-only coatings keep FGM torso dry");
                     verifyMasks();MFQM.LOGGER.info("MFQM_COATING_RESOURCE_RELOAD_COMPLETE regenerated=true cacheBounded=true");
                     if(SkinLayerClearance.present())screenshot(game,"mfqm-glue-legs-only.png");
                     // The actual first-person renderer uses the local player's own arm width and skin mesh.
@@ -135,6 +144,8 @@ public final class CoatingClientChecks {
                     for(int i=0;i<AVATARS.size();i++){var s=QuicksandPhysics.state(AVATARS.get(i));s.coatingType=materials[i];s.coatingLevel=10;s.coatingTicks=1200;}
                     if(ticks<40)return;
                     for(String family:new String[]{"mud","slime","tar","honey"})require(GlueCoatingRenderer.submissions(family)>20,"actual voxel submissions for "+family);
+                    if(FGM)require(FgmCoating.leftCount>fgmBefore,"FGM surfaces restored after reload");
+                    fgmBefore=FgmCoating.leftCount;
                     screenshot(game,"mfqm-all-material-coatings.png");
                     MFQM.LOGGER.info("MFQM_ALL_MATERIAL_COATINGS_COMPLETE nativePose=true tint=true adjustable=true");
                     ModConfig.CLIENT.coatingOpacity.set(0.);submissions=GlueCoatingRenderer.detailedSubmissions();phase=7;ticks=0;
@@ -154,16 +165,41 @@ public final class CoatingClientChecks {
                 case 7->{
                     coatAvatars(10);if(ticks<20)return;
                     require(GlueCoatingRenderer.detailedSubmissions()==submissions,"zero display intensity actually suppresses voxel submissions");
+                    require(FgmCoating.leftCount==fgmBefore,"zero opacity hides FGM coatings");
                     ModConfig.CLIENT.coatingOpacity.set(1.);ModConfig.CLIENT.coatingThickness.set(0.);flat=GlueCoatingRenderer.flatSubmissions();phase=8;ticks=0;
                 }
                 case 8->{
                     coatAvatars(10);if(ticks<20)return;
                     require(GlueCoatingRenderer.flatSubmissions()>flat+20,"zero thickness actually selects flat geometry");
                     ModConfig.CLIENT.coatingThickness.set(1.);
+                    if(FGM)require(FgmCoating.flatCount>0,"flat FGM surfaces");
+                    MFQM.LOGGER.info("MFQM_FGM_CONTROLS present={} flat={} legsDry=true opacity=true reload=true",FGM,FgmCoating.flatCount);
                     MFQM.LOGGER.info("MFQM_COATING_DISPLAY_CONTROLS_COMPLETE zeroOpacityHidden=true zeroThicknessFlat=true");
+                    if(FGM && !FirstPersonCompatibility.present()){
+                        fgmBefore=FgmCoating.leftCount;
+                        game.options.hideGui=true;
+                        game.options.fov().set(42);
+                        phase=19;ticks=0;return;
+                    }
                     if(!FirstPersonCompatibility.present()){complete(game);return;}
                     setHandMode("OFF");firstPersonBodies=MuddyPlayerLayer.firstPersonBodies();phase=6;ticks=0;
                 }
+                case 19->{
+                    for(int i=0;i<AVATARS.size();i++){
+                        var player=AVATARS.get(i);
+                        player.setPos(182+i,253,5.5);
+                        player.setYRot(120);player.yBodyRot=120;player.yHeadRot=120;
+                        player.setOldPosAndRot();
+                        var residue=QuicksandPhysics.state(player);
+                        residue.coatingLevel=i%2==1?10:0;
+                        residue.coatingType="mud";residue.coatingTicks=1200;
+                    }
+                    if(ticks<35)return;
+                    require(FgmCoating.leftCount>fgmBefore,"rotated customized torso submits coatings");
+                    screenshot(game,"mfqm-fgm-profile.png");
+                    phase=20;ticks=0;
+                }
+                case 20->{if(ticks>=10)complete(game);}
                 case 9->{
                     game.player.setXRot(73);var s=QuicksandPhysics.state(game.player);s.coatingType="glue";s.coatingLevel=3;s.coatingTicks=1200;
                     if(ticks<40)return;
@@ -245,6 +281,18 @@ public final class CoatingClientChecks {
             }
         } catch(Throwable failure){fail(game,failure);}
     }
+    // Only configures the temporary RemotePlayer fixtures. Never save or send their settings.
+    @SuppressWarnings("unchecked")
+    private static void configureFgm(RemotePlayer avatar,float size) throws ReflectiveOperationException {
+        var holder=Class.forName("com.wildfire.common.WildfireGender")
+                .getMethod("getOrAddPlayerById",UUID.class).invoke(null,avatar.getUUID());
+        var gender=holder.getClass().getMethod("gender").invoke(holder);
+        var female=Class.forName("com.wildfire.common.config.enums.Gender").getField("FEMALE").get(null);
+        ((java.util.function.Consumer<Object>)gender).accept(female);
+        var settings=holder.getClass().getMethod("breasts").invoke(holder);
+        ((java.util.function.Consumer<Float>)settings.getClass().getMethod("bustSize").invoke(settings)).accept(size);
+    }
+
     private static void coatAvatars(int level) {
         for(int i=0;i<AVATARS.size();i++) {
             var state=QuicksandPhysics.state(AVATARS.get(i));state.coatingType="glue";state.coatingLevel=i%2==1?level:0;state.coatingTicks=1200;

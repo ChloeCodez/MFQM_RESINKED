@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.mfqm.morefunquicksandmod.mixin.fgm",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["FgmCoatingMixin"]
+}

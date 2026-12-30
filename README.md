@@ -53,6 +53,8 @@ Glue, mud, sand, tar, honey and slime coat the body in ten stages based on immer
 
 Glue, tar, honey, slime and coated boards form solid, unbranched ribbons. Each root sits below the lowest corner of the fluid surface. The other end projects onto a stable randomized point on the leg model. The documented default is eight strands per contact across up to 64 contacts, or about 512 strands. The client limit can reach 8,192.
 
+**Optional Female Gender Mod support.** Installing FGM NeoForge 1.21.11 Backport 3 alongside MFQM lets mud, glue, slime, honey and tar follow the customized torso and its movement. The coating uses MFQM's height masks and display settings. FGM is a separate download. The normal player renderer still works without it. No extra server configuration is required for this visual integration.
+
 FirstPersonModel uses the current frame's foot positions. 3D Skin Layers uses the injected mesh surface. The port also supports Not Enough Animations, Iris and Sodium. The IterationT and IterationRP pool surface adjustment runs in memory and leaves shader ZIPs and user settings untouched.
 
 ## Installation and controls
@@ -123,6 +125,9 @@ python tools/smoke_client_port.py
 python tools/smoke_installed_client.py
 .\gradlew.bat prepareInstalledClient -PmfqmClientChecks
 python tools/smoke_viscosity_client.py --creative-ground-traps
+python tools/smoke_viscosity_client.py --coating-only --coating-visual
+# Optional, with the verified Backport 3 JAR in run/compat/
+python tools/smoke_viscosity_client.py --coating-only --coating-visual --fgm
 python tools/smoke_viscosity_client.py --coating-only --skin-layers --first-person --animations
 python tools/smoke_shader_client.py --instance <path-to-instance> --all
 ```

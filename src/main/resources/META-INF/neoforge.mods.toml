@@ -3,6 +3,10 @@ license = "MIT"
 [[mixins]]
 config = "mfqm.mixins.json"
 
+[[mixins]]
+config = "mfqm.fgm.mixins.json"
+requiredMods = ["female_gender_mod"]
+
 [[mods]]
 modId = "mfqm"
 enumExtensions = "META-INF/enumextensions.json"

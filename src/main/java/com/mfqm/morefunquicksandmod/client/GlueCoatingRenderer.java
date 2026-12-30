@@ -39,7 +39,7 @@ public final class GlueCoatingRenderer {
     private static final Map<Identifier,MaskImage> MASKS=new LinkedHashMap<>(32,.75F,true);
     private static long detailedSubmissions,flatSubmissions,armSubmissions;
     private static final Map<String,Long> FAMILIES=new java.util.HashMap<>();
-    public static void clear(){CACHE.clear();MASKS.clear();FAILED.clear();FlatCoatingTextures.clear();NativeSkinSurface.clear();}
+    public static void clear(){CACHE.clear();FgmCoating.clear();MASKS.clear();FAILED.clear();FlatCoatingTextures.clear();NativeSkinSurface.clear();}
     public static int cachedMeshes(){return CACHE.size();}
     static long detailedSubmissions(){return detailedSubmissions;}
     static long flatSubmissions(){return flatSubmissions;}
@@ -114,6 +114,11 @@ public final class GlueCoatingRenderer {
             }
         }
         pose.popPose();
+    }
+    static CoatingVoxels.Mask bodyMask(Identifier texture) {
+        if (!MASKS.containsKey(texture)) geometry(texture,"body",false,.012F,1);
+        var image=MASKS.get(texture);
+        return image==null ? null : image::sample;
     }
     static CoatingVoxels.Mesh mesh(Identifier texture,String part,boolean slim,boolean firstPerson) {
         var geometry=geometry(texture,part,slim,.012F,1);

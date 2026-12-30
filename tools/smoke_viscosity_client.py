@@ -32,6 +32,8 @@ def upstream_skin_pack_metadata_error(line, skin_layers, first_person=False, ani
         r'Pack declares support for format 75, but game versions supporting formats 17 to 81 require a supported_formats field\.', line))
 
 
+FGM = "Female-Gender-Mod-NeoForge-1.21.11-5.0.0-beta.4-backport.3.jar"
+
 def viscosity_vm(vm, creative_ground_traps, fail_fast=True, flight_controls=False, bounded_only=False, board_visual=False, actions_only=False, coating_only=False, skin_layers=False, coating_visual=False, first_person=False, dynamic_only=False, dynamic_visual=False, animations=False, visual_only=False):
     """Disable broad texture previews; board imagery requires an explicit opt-in."""
     own_flags = re.compile(r"^-Dmfqm\.(?:textureChecks|viscosityChecks|viscosityCreativeGroundTraps|viscosityFailFast|viscosityFlightChecks|clientChecks|installedChecks|boundedOnly|boardVisual|actionsOnly|coatingChecks|coatingSkinLayersExpected|coatingVisual|firstPersonExpected|dynamicAdhesionChecks|dynamicVisual|coatingAnimationsExpected|adhesiveVisualChecks)(?:=|$)")
@@ -49,13 +51,13 @@ def viscosity_vm(vm, creative_ground_traps, fail_fast=True, flight_controls=Fals
                  + "\n-Dmfqm.coatingAnimationsExpected="+str(animations).lower()+"\n-Dmfqm.adhesiveVisualChecks="+str(visual_only).lower()+"\n")
 
 
-def run(timeout, creative_ground_traps, fail_fast, flight_controls=False, bounded_only=False, board_visual=False, actions_only=False, coating_only=False, skin_layers=False, coating_visual=False, first_person=False, dynamic_only=False, dynamic_visual=False, animations=False, visual_only=False):
+def run(timeout, creative_ground_traps, fail_fast, flight_controls=False, bounded_only=False, board_visual=False, actions_only=False, coating_only=False, skin_layers=False, coating_visual=False, first_person=False, dynamic_only=False, dynamic_visual=False, animations=False, visual_only=False, fgm=False):
     game = workspace_path(ROOT / ("run/1.21.11/coating-client" if coating_only else "run/1.21.11/viscosity-client"))
     with instance_lock(game):
-        return run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls, bounded_only, board_visual, actions_only, coating_only, skin_layers, coating_visual, first_person, dynamic_only, dynamic_visual, animations, visual_only)
+        return run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls, bounded_only, board_visual, actions_only, coating_only, skin_layers, coating_visual, first_person, dynamic_only, dynamic_visual, animations, visual_only, fgm)
 
 
-def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls, bounded_only, board_visual, actions_only, coating_only=False, skin_layers=False, coating_visual=False, first_person=False, dynamic_only=False, dynamic_visual=False, animations=False, visual_only=False):
+def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls, bounded_only, board_visual, actions_only, coating_only=False, skin_layers=False, coating_visual=False, first_person=False, dynamic_only=False, dynamic_visual=False, animations=False, visual_only=False, fgm=False):
     runtime = json.loads((ROOT / "build/installed-client-runtime.json").read_text(encoding="utf-8"))
     classpath, vm, program = validate_runtime(runtime, ROOT)
     jar = workspace_path(Path(runtime["jar"]))
@@ -74,7 +76,7 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
         known_skin = coating_only and old.name == "skinlayers3d-neoforge-1.11.3-mc1.21.11.jar"
         known_first = coating_only and old.name == "firstperson-neoforge-2.7.3-mc1.21.11.jar"
         known_animation=coating_only and old.name=="notenoughanimations-neoforge-1.12.6-mc1.21.11.jar"
-        if not old.is_file() or old.suffix != ".jar" or not (old.name.startswith("MFQM-neoforge-") or known_skin or known_first or known_animation):
+        if not old.is_file() or old.suffix != ".jar" or not (old.name.startswith("MFQM-neoforge-") or known_skin or known_first or known_animation or (coating_only and old.name == FGM)):
             raise ValueError("Unexpected file in isolated mods directory: " + str(old))
         archive = workspace_path(archives / stamp / "mods" / old.name)
         archive.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +86,12 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
     digest = sha256(jar)
     if sha256(installed) != digest:
         raise ValueError("Installed copy differs from built JAR")
+    if coating_only and fgm:
+        optional = workspace_path(ROOT / "run/compat" / FGM)
+        if sha256(optional) != "656331abfc4ef66e957b5995bddfc4750ca4c9f882cb4d38d2cd9707ba8a0fed":
+            raise ValueError("Expected the verified FGM backport 3 test JAR")
+        shutil.copy2(optional, workspace_path(mods / FGM))
+        vm += "\n-Dmfqm.fgmExpected=true\n"
     if skin_layers:
         optional = workspace_path(ROOT / "run/compat/skinlayers3d-neoforge-1.11.3-mc1.21.11.jar")
         if sha256(optional) != "222f325cbee333ab7be5a87788462ca71cda09e2c693f1b1c0186c1d44979d20":
@@ -120,6 +128,7 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
             del environment[key]
     process = None
     logfile = ROOT / ("run/1.21.11/validation/coating-client-" + str(skin_layers).lower() + ("-firstperson" if first_person else "") + ("-animations" if animations else "") + ".log" if coating_only else "run/1.21.11/validation/viscosity-client-smoke.log")
+    if fgm:logfile=ROOT / "run/1.21.11/validation/coating-client-fgm.log"
     if visual_only:logfile=ROOT / "run/1.21.11/validation/adhesive-visual-client.log"
     if dynamic_only:logfile=ROOT / "run/1.21.11/validation/dynamic-client.log"
     logfile.parent.mkdir(parents=True, exist_ok=True)
@@ -137,6 +146,7 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
         deadline = time.monotonic() + timeout
         with logfile.open("w", encoding="utf-8") as log:
             requested_images = (2+int(skin_layers) if first_person else (3 if skin_layers else 1)+1) if coating_visual else int(board_visual)+int(dynamic_visual)
+            if fgm and coating_visual and not first_person:requested_images+=1
             if visual_only:requested_images=2
             log.write("INSTALLED_ARTIFACT=" + str(installed) + "\nSHA256=" + digest + "\nSCREENSHOTS=" + str(requested_images) + "\n")
             while time.monotonic() < deadline:
@@ -180,6 +190,7 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
         if coating_visual:
             visuals=["mfqm-glue-coating-"+("skinlayers" if skin_layers else "vanilla")+".png"]
             visuals += ["mfqm-all-material-coatings.png"]
+            if fgm and not first_person:visuals.append("mfqm-fgm-profile.png")
             if first_person:visuals += ["mfqm-firstperson-model-coating.png"]
             if skin_layers:visuals += ["mfqm-glue-legs-only.png","mfqm-glue-first-person.png"]
             if first_person:visuals=["mfqm-firstperson-tethers.png","mfqm-close-strands.png"]+(["mfqm-glue-coating-skinlayers.png"] if skin_layers else [])
@@ -237,7 +248,10 @@ if __name__ == "__main__":
     parser.add_argument("--dynamic-visual",action="store_true",help="Save one necessary dense-strand screenshot; requires dynamic-only")
     parser.add_argument("--animations",action="store_true",help="Also test the verified user's Not Enough Animations 1.12.6 JAR with FirstPersonModel")
     parser.add_argument("--visual-only",action="store_true",help="Only connected-board and straight-strand fixes, with two necessary screenshots")
+    parser.add_argument("--fgm", action="store_true", help="Test coatings on FGM Backport 3 avatars from run/compat")
     arguments = parser.parse_args()
+    if arguments.fgm and not arguments.coating_only:
+        parser.error("--fgm requires --coating-only")
     if arguments.visual_only and any((arguments.flight_controls,arguments.bounded_only,arguments.board_visual,arguments.actions_only,arguments.coating_only,arguments.dynamic_only,arguments.dynamic_visual,arguments.skin_layers,arguments.coating_visual,arguments.first_person,arguments.animations)):
         parser.error("visual-only is a separate focused scope")
     if arguments.timeout < 30:
@@ -253,4 +267,4 @@ if __name__ == "__main__":
     if arguments.dynamic_only and (arguments.coating_only or arguments.flight_controls or arguments.actions_only or arguments.bounded_only or arguments.board_visual):parser.error("dynamic-only is a separate ground scope")
     if arguments.dynamic_visual and not arguments.dynamic_only:parser.error("dynamic-visual requires dynamic-only")
     if arguments.animations and not (arguments.coating_only and arguments.first_person):parser.error("animations requires coating-only and first-person")
-    raise SystemExit(run(arguments.timeout, arguments.creative_ground_traps, not arguments.full_diagnostics, arguments.flight_controls, arguments.bounded_only, arguments.board_visual, arguments.actions_only, arguments.coating_only, arguments.skin_layers, arguments.coating_visual, arguments.first_person, arguments.dynamic_only, arguments.dynamic_visual, arguments.animations, arguments.visual_only))
+    raise SystemExit(run(arguments.timeout, arguments.creative_ground_traps, not arguments.full_diagnostics, arguments.flight_controls, arguments.bounded_only, arguments.board_visual, arguments.actions_only, arguments.coating_only, arguments.skin_layers, arguments.coating_visual, arguments.first_person, arguments.dynamic_only, arguments.dynamic_visual, arguments.animations, arguments.visual_only, arguments.fgm))
