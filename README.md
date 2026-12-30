@@ -4,6 +4,18 @@
 
 This NeoForge port brings More Fun Quicksand Mod 1.1.1 from Minecraft 1.7.10 to 1.21.11. It adds translucent white glue, connected Sticky Boards, residue that follows the skin and 3D strands that stretch as you move.
 
+## AI Disclosure
+
+I use AI only to help me write, debug and maintain the code for this fork. I believe creative work belongs in human hands, and I won’t use AI for art, textures, animations or any other creative work.
+
+I’m responsible for what I release. Before every release, I’ll personally review and test everything that goes into it.
+
+**This isn’t AI slop. This is tool-assisted coding.**
+
+— ChloeCodez
+
+## Project details
+
 | Setting | This source tree |
 | --- | --- |
 | Minecraft / NeoForge | 1.21.11 / 21.11.45 |
