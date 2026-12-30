@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "mfqm:blocks/blossom7"
+    "particle": "mfqm:blocks/blossom0",
+    "down": "mfqm:blocks/blossom0",
+    "up": "mfqm:blocks/blossom0",
+    "north": "mfqm:blocks/blossom0",
+    "south": "mfqm:blocks/blossom0",
+    "west": "mfqm:blocks/blossom0",
+    "east": "mfqm:blocks/blossom0"
   }
 }

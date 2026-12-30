@@ -96,6 +96,8 @@ public final class ClientPortChecks {
                 require(shaper.getBlockModel(state) != game.getModelManager().getMissingBlockStateModel(), "state model " + state);
                 require(!shaper.getParticleIcon(state).contents().name().equals(MissingTextureAtlasSprite.getLocation()), "state texture " + state);
             }
+            verifyLegacyFaces(game);
+            LegacyTextureChecks.verify(game);
             for (var fluid : ModFluids.entries().values()) {
                 var extension = IClientFluidTypeExtensions.of(fluid.type().get());
                 for (var texture : new Identifier[]{extension.getStillTexture(), extension.getFlowingTexture()}) {
@@ -132,6 +134,32 @@ public final class ClientPortChecks {
         if (Boolean.getBoolean("mfqm.textureChecks")) { prepareSurfaces(game); return; }
         game.stop();
     }
+    private static void verifyLegacyFaces(Minecraft game) {
+        var random = net.minecraft.util.RandomSource.create(0);
+        int checked = 0;
+        for (String id : new String[]{"hardened_clay", "soft_gravel", "sandstone_trap"}) {
+            for (int v = 0; v < 16; v++) {
+                var state = com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block(id, v);
+                var parts = game.getBlockRenderer().getBlockModel(state).collectParts(random);
+                for (var face : net.minecraft.core.Direction.values()) {
+                    boolean end = face.getAxis().isVertical();
+                    boolean top = face == net.minecraft.core.Direction.UP;
+                    String expected = switch (id) {
+                        case "hardened_clay" -> "mfqm:blocks/clay0_" + (top ? Math.min(v, 4) : 0);
+                        case "soft_gravel" -> "mfqm:blocks/softgravel" + (v == 1 ? 2 : v == 2 ? 3 : end ? 0 : 1);
+                        default -> "minecraft:block/" + (end ? (top || v == 1 || v == 2 ? "sandstone_top" : "sandstone_bottom")
+                                : v == 1 ? "chiseled_sandstone" : v == 2 ? "cut_sandstone" : "sandstone");
+                    };
+                    var quads = parts.stream().flatMap(part -> part.getQuads(face).stream()).toList();
+                    require(quads.size() == 1 && quads.getFirst().sprite().contents().name().toString().equals(expected),
+                            "face " + face + " for " + state + " expected " + expected);
+                    checked++;
+                }
+            }
+        }
+        MFQM.LOGGER.info("MFQM_LEGACY_FACES_COMPLETE faces={}", checked);
+    }
+
     private static void verifyInput(Minecraft game) {
         require(!com.mfqm.morefunquicksandmod.ModConfig.CLIENT.enableStruggleKey.get(),"dedicated input defaults off, including upgraded configurations");
         var key=new net.minecraft.client.input.KeyEvent(org.lwjgl.glfw.GLFW.GLFW_KEY_F,0,0);
@@ -274,7 +302,8 @@ public final class ClientPortChecks {
     private static void captureSurfaces(Minecraft game) {
         if (requestedScreenshot || game.player == null) return;
         game.player.getInventory().setSelectedSlot(surfaceView / 2);
-        game.options.setCameraType(surfaceView % 2 == 0 ? net.minecraft.client.CameraType.FIRST_PERSON
+        game.options.hideGui = surfaceView >= 5;
+        game.options.setCameraType(surfaceView >= 5 || surfaceView % 2 == 0 ? net.minecraft.client.CameraType.FIRST_PERSON
                 : net.minecraft.client.CameraType.THIRD_PERSON_BACK);
         if (++previewTicks < (surfaceView == 0 ? 80 : 22)) return;
         requestedScreenshot = true;
@@ -291,7 +320,52 @@ public final class ClientPortChecks {
                             var player = server.getPlayerList().getPlayer(id);
                             player.teleportTo(player.level(),99.5,253,1.7,java.util.Set.of(),180,36,false);
                         });
-                    } else if (surfaceView == 5) {
+                    } else if (surfaceView == 5 || surfaceView == 6) {
+                        var server = game.getSingleplayerServer();
+                        var id = game.player.getUUID();
+                        boolean disturb = surfaceView == 6;
+                        server.execute(() -> {
+                            var player = server.getPlayerList().getPlayer(id);
+                            var level = player.level();
+                            var start = new net.minecraft.core.BlockPos(103,253,5);
+                            com.mfqm.morefunquicksandmod.gameplay.SurfacePortChecks.scene(level,start,disturb);
+                            if (!disturb) {
+                                level.setBlock(new net.minecraft.core.BlockPos(100,257,7),
+                                        net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState(),3);
+                                player.teleportTo(level,100.5,258,7.5,java.util.Set.of(),180,70,false);
+                            }
+                        });
+                    } else if (surfaceView == 7 || surfaceView == 8) {
+                        var server = game.getSingleplayerServer();
+                        var id = game.player.getUUID();
+                        boolean powered = surfaceView == 8;
+                        server.execute(() -> {
+                            var player = server.getPlayerList().getPlayer(id);
+                            var level = player.level();
+                            var start = new net.minecraft.core.BlockPos(120,253,0);
+                            if (powered) {
+                                level.setBlock(start.offset(1,-1,4),net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK.defaultBlockState(),3);
+                                return;
+                            }
+                            for (int x=-4; x<=8; x++) for (int z=-3; z<=10; z++)
+                                level.setBlock(start.offset(x,-1,z),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),2);
+                            for (int i=0; i<5; i++) {
+                                level.setBlock(start.east(i),com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("hardened_clay",i),3);
+                                if (i<3) {
+                                    level.setBlock(start.offset(1+i,0,2),com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("soft_gravel",i),3);
+                                    level.setBlock(start.offset(1+i,0,4),com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("sandstone_trap",i),3);
+                                }
+                            }
+                            level.setBlock(start.south(4),net.minecraft.world.level.block.Blocks.SANDSTONE.defaultBlockState(),3);
+                            level.setBlock(start.offset(2,4,8),net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState(),3);
+                            player.teleportTo(level,122.5,258,8.5,java.util.Set.of(),180,45,false);
+                        });
+                    } else if (surfaceView >= 9 && surfaceView <= 11) {
+                        var server = game.getSingleplayerServer();
+                        var id = game.player.getUUID();
+                        int view = surfaceView - 9;
+                        server.execute(() -> LegacyTextureChecks.preview(server.getPlayerList().getPlayer(id),view));
+                    } else if (surfaceView == 12) {
                         surfaceView = -1;
                         prepareTextureScene(game);
                     }

@@ -1,8 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "all": "mfqm:blocks/blossom2",
-    "particle": "mfqm:blocks/blossom2"
+    "top": "mfqm:blocks/blossom0",
+    "bottom": "mfqm:blocks/blossom3",
+    "side": "mfqm:blocks/blossom1",
+    "particle": "mfqm:blocks/blossom1"
   },
   "elements": [
     {
@@ -18,22 +20,22 @@
       ],
       "faces": {
         "up": {
-          "texture": "#all"
+          "texture": "#top"
         },
         "down": {
-          "texture": "#all"
+          "texture": "#bottom"
         },
         "north": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "south": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "east": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "west": {
-          "texture": "#all"
+          "texture": "#side"
         }
       }
     }

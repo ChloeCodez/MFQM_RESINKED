@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "mfqm:blocks/waxtree1"
+    "particle": "minecraft:block/jungle_log",
+    "down": "minecraft:block/jungle_log_top",
+    "up": "minecraft:block/jungle_log_top",
+    "north": "minecraft:block/jungle_log",
+    "south": "minecraft:block/jungle_log",
+    "west": "minecraft:block/jungle_log",
+    "east": "mfqm:blocks/waxtree1"
   }
 }

@@ -1,7 +1,9 @@
 {
   "textures": {
-    "all": "mfqm:blocks/blossom6",
-    "particle": "mfqm:blocks/blossom6"
+    "top": "mfqm:blocks/blossom3",
+    "bottom": "mfqm:blocks/blossom3",
+    "side": "mfqm:blocks/blossom3",
+    "particle": "mfqm:blocks/blossom3"
   },
   "elements": [
     {
@@ -17,22 +19,22 @@
       ],
       "faces": {
         "up": {
-          "texture": "#all"
+          "texture": "#top"
         },
         "down": {
-          "texture": "#all"
+          "texture": "#bottom"
         },
         "north": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "south": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "east": {
-          "texture": "#all"
+          "texture": "#side"
         },
         "west": {
-          "texture": "#all"
+          "texture": "#side"
         }
       }
     }

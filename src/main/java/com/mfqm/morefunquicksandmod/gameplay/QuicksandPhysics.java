@@ -420,7 +420,8 @@ public final class QuicksandPhysics {
         var classic=history.step(contact.material, MediumReactions.variant(contact.block), level.getGameTime(),
                 living.getUUID().getLeastSignificantBits(), living.getY(), contact.depth,
                 height, horizontal, turned, jump, sneak,
-                state.cachedLoad, boots, shod, jacket, stick);
+                state.cachedLoad, boots, shod, jacket ? jacketSample(level, living.getX(),
+                        living.getY() + height - .75, living.getZ()) : ClassicMotion.Buoyancy.NONE, stick);
         double sink=classic.sink()+extraSink;
         if (classic.suction()>0 && level instanceof ServerLevel server)
             server.playSound(null,living.blockPosition(),net.minecraft.sounds.SoundEvents.MAGMA_CUBE_JUMP,
@@ -537,6 +538,29 @@ public final class QuicksandPhysics {
         return binding;
     }
 
+    private static double jacketFactor(BlockState block) {
+        var material = materialOf(id(block));
+        if (material != null) return ClassicMotion.jacketFactor(material);
+        return block.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock ? 1 : 0;
+    }
+
+    static ClassicMotion.Buoyancy jacketSample(net.minecraft.world.level.Level level, double x, double y, double z) {
+        BlockPos at = BlockPos.containing(x, y, z);
+        double lower = jacketFactor(level.getBlockState(at));
+        double upper = jacketFactor(level.getBlockState(at.above()));
+        return new ClassicMotion.Buoyancy(Math.max(lower, upper), at.getY() + (upper > 0 ? 2 : 1) - y);
+    }
+
+    // Vanilla liquid travel remains in charge of drag, movement, air and damage.
+    private static void applyLiquidJacket(LivingEntity living) {
+        if (!(living instanceof Player player) || !player.isLocalPlayer() || player.isShiftKeyDown()
+                || !(player.isInWater() || player.isInLava()) || !hasLifeJacket(player)) return;
+        var sample = jacketSample(player.level(), player.getX(), player.getY() + 1.62 - .75, player.getZ());
+        double lift = sample.lift(new java.util.SplittableRandom(player.getUUID().getLeastSignificantBits()
+                ^ (player.level().getGameTime() * 0x9E3779B97F4A7C15L)));
+        if (lift > 0) player.setDeltaMovement(player.getDeltaMovement().add(0, lift, 0));
+    }
+
     /** Called at LivingEntity.travel HEAD on both sides, before any water/lava displacement. */
     public static boolean travel(LivingEntity living,Vec3 input) {
         if(!living.isAlive() || living.isPassenger() || !living.canSimulateMovement() || AdhesionController.exempt(living))return false;
@@ -544,7 +568,11 @@ public final class QuicksandPhysics {
         var state=state(living);
         var board=contact==null?AdhesionController.boardUnder(living,living.level()):null;
         String binding=activeBinding(living,state,contact,board);
-        if(contact==null && binding.isEmpty() || contact!=null && materialImmune(living,contact.material))return false;
+        if (contact == null && binding.isEmpty()) {
+            applyLiquidJacket(living);
+            return false;
+        }
+        if (contact != null && materialImmune(living,contact.material)) return false;
         // Connection.tickPlayer calls ServerPlayer.doTick after the world's Post
         // event, then restores its position. It must not simulate or damp a second
         // time: this player receives one server fallback plus local prediction.
@@ -889,12 +917,7 @@ public final class QuicksandPhysics {
         living.hurtServer(level, source, amount * ModConfig.SERVER.damageMultiplier.get().floatValue());
     }
     private static void terrainContact(LivingEntity living, Contact contact, SinkingState state, ServerLevel level) {
-        int variant = MediumReactions.variant(contact.block);
-        if ((contact.material == SinkingMaterial.MIRE || contact.material == SinkingMaterial.SINKING_CLAY) && variant < 4 && state.contactTicks % 10 == 0) {
-            double moving = living.position().distanceToSqr(living.xo, living.yo, living.zo);
-            if (moving > .001 || state.cachedLoad > .5 || living.isJumping()) MediumReactions.soften(level, contact.pos, contact.material.id, Math.min(7, variant + 1));
-        }
-        if (contact.material == SinkingMaterial.MORASS && state.contactTicks > 20 && variant >= 2) level.setBlock(contact.pos, MediumReactions.block("mire", 6), 3);
+        SurfaceReactions.contact(level, living, contact, state);
         if (contact.material == SinkingMaterial.SOFT_GRAVEL) {
             Vec3 velocity = living.getDeltaMovement();
             for (var direction : Direction.Plane.HORIZONTAL) if (level.isEmptyBlock(contact.pos.relative(direction)) && living.position().distanceToSqr(Vec3.atCenterOf(contact.pos.relative(direction))) < 1) {

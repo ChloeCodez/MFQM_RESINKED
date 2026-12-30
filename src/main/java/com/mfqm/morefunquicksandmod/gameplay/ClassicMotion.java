@@ -29,6 +29,22 @@ public final class ClassicMotion {
         GEAR[SinkingMaterial.ACID.ordinal()] = new Gear(0,0,0);
     }
 
+    static double jacketFactor(SinkingMaterial material) {
+        return material == null || material == SinkingMaterial.GLUE ? 0 : GEAR[material.ordinal()].jacket;
+    }
+
+    /** Original armor tick sampled the block 0.75 below the eyes and the one above it. */
+    record Buoyancy(double factor, double immersion) {
+        static final Buoyancy NONE = new Buoyancy(0, 0);
+
+        double lift(SplittableRandom rng) {
+            if (factor <= 0 || immersion <= 0) return 0;
+            if (immersion < 1 && rng.nextInt(Math.max(1, (int)(immersion * 10))) == 0) return 0;
+            return factor > 10 ? Math.min(immersion / 10, .065 * (factor - 10))
+                               : Math.min(immersion / 10, .065) * factor;
+        }
+    }
+
     // Per-entity state lives outside network snapshots. A held key cannot start a second jump.
     public static final class Input {
         private long last = Long.MIN_VALUE;
@@ -40,6 +56,12 @@ public final class ClassicMotion {
         public Result step(SinkingMaterial m, int variant, long tick, long identity, double y, double depth,
                            double height, double speed, boolean turned, boolean jump, boolean sneak,
                            double load, boolean boots, boolean shod, boolean jacket, boolean stick) {
+            return step(m, variant, tick, identity, y, depth, height, speed, turned, jump, sneak, load,
+                    boots, shod, jacket ? new Buoyancy(jacketFactor(m), depth - (height - .75)) : Buoyancy.NONE, stick);
+        }
+        Result step(SinkingMaterial m, int variant, long tick, long identity, double y, double depth,
+                    double height, double speed, boolean turned, boolean jump, boolean sneak,
+                    double load, boolean boots, boolean shod, Buoyancy buoyancy, boolean stick) {
             if (m==SinkingMaterial.GLUE) throw new IllegalArgumentException("Glue uses adhesive motion");
             if (last==tick && material==m) return cached;
             boolean continuous = last==tick-1 && material==m;
@@ -59,13 +81,7 @@ public final class ClassicMotion {
             // Retain the port's synchronized weight units. Preserve the old clearance dependence.
             sink+=Math.clamp(load,0,4)*.009*(c<.75 ? 1 : .4);
             if (floating) sink=Math.min(sink,-.005);
-            if (jacket && !sneak && gear.jacket>0) {
-                double immersed=Math.max(0,depth-(height-.75));
-                if (immersed>=1 || rng.nextInt(Math.max(1,(int)(immersed*10)))!=0) {
-                    sink-=gear.jacket>10 ? Math.min(immersed/10,.065*(gear.jacket-10))
-                            : Math.min(immersed/10,.065)*gear.jacket;
-                }
-            }
+            if (!sneak) sink -= buoyancy.lift(rng);
             int chance=footingPeriod(m,c);
             boolean support=floating || chance>0 && rng.nextInt(chance)==0;
             if (stick && gear.stick>0 && depth>height-1.5 && depth<2.5) {

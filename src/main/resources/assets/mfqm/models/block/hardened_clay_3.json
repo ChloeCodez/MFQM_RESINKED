@@ -1,6 +1,8 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube_bottom_top",
   "textures": {
-    "all": "mfqm:blocks/clay5"
+    "bottom": "mfqm:blocks/clay0_0",
+    "side": "mfqm:blocks/clay0_0",
+    "top": "mfqm:blocks/clay0_3"
   }
 }

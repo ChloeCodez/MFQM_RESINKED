@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "mfqm:blocks/meat2"
+    "particle": "mfqm:blocks/meat0",
+    "down": "mfqm:blocks/meat1",
+    "up": "mfqm:blocks/meat1",
+    "north": "mfqm:blocks/meat0",
+    "south": "mfqm:blocks/meat8",
+    "west": "mfqm:blocks/meat0",
+    "east": "mfqm:blocks/meat4"
   }
 }

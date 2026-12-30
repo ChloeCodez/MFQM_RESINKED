@@ -21,7 +21,7 @@ import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREENSHOTS = tuple(f"mfqm-surface-{i}.png" for i in range(5)) + (
+SCREENSHOTS = tuple(f"mfqm-surface-{i}.png" for i in range(12)) + (
     "mfqm-texture-scene.png", "mfqm-texture-flow.png",
     "mfqm-adhesive-glue.png", "mfqm-adhesive-deep.png",
     "mfqm-adhesive-board.png", "mfqm-adhesive-hand.png",
@@ -217,7 +217,7 @@ def run_locked(timeout):
         code = process.wait(timeout=20)
         text = "".join(captured)
         assert code == 0, "Installed game exited unsuccessfully; inspect " + str(logfile)
-        for marker in ("MFQM_INSTALLED_JAR_LOADED", "MFQM_CLIENT_CHECKS_COMPLETE", "MFQM_TEXTURE_SCENE_SAVED", "MFQM_ADHESIVE_SCENE_COMPLETE"):
+        for marker in ("MFQM_TEXTURE_TABLES_COMPLETE quads=832", "MFQM_LEGACY_FACES_COMPLETE faces=288", "MFQM_INSTALLED_JAR_LOADED", "MFQM_CLIENT_CHECKS_COMPLETE", "MFQM_TEXTURE_SCENE_SAVED", "MFQM_ADHESIVE_SCENE_COMPLETE"):
             assert marker in text, "Missing " + marker + "; inspect " + str(logfile)
         assert not any(marker in text for marker in ("MFQM_CLIENT_CHECKS_FAILED", "MFQM_ADHESIVE_SCENE_FAILED")), "In-game checks failed"
         assert not any(re.search(r"(?:/ERROR\]|\[ERROR\]|type=ERROR|severity=HIGH)", line) for line in captured), "Game logged an ERROR; inspect " + str(logfile)
@@ -225,7 +225,7 @@ def run_locked(timeout):
             assert (screenshots / name).is_file() and (screenshots / name).stat().st_size > 1000, "Missing actual screenshot: " + name
             assert screenshot_saved(text, name), "No screenshot completion log: " + name
         assert sha256(installed) == digest, "Installed artifact changed during testing"
-        print("PASS: actual mods JAR, NeoForge client, gameplay assertions, eleven rendered screenshots; SHA256=" + digest, flush=True)
+        print("PASS: actual mods JAR, NeoForge client, gameplay assertions, eighteen rendered screenshots; SHA256=" + digest, flush=True)
         return 0
     finally:
         if process is not None and process.poll() is None:

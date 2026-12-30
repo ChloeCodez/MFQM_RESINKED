@@ -562,7 +562,7 @@
   "tooltip.mfqm.glue": "Struggling weakens bonds but deepens sinking. Rest to hold your depth.",
   "tooltip.mfqm.sticky_board": "Reusable base. Coat with a glue bucket; repeated struggle wears out the glue.",
   "container.mfqm.honey_chest": "Honey Chest",
-  "tooltip.mfqm.life_jacket": "Buoyancy in supported sinking media. Sneak to disable; ineffective in glue.",
+  "tooltip.mfqm.life_jacket": "Adds lift in water and supported sinking materials. Sneak to disable. Suction can still pull you down. Ineffective in glue.",
   "tooltip.mfqm.wading_boots": "Support in shallow compatible media; ineffective in deep media, glue or coated boards. Boots may be left behind in glue.",
   "item.mfqm.sticky_board.coated": "Coated Sticky Board",
   "item.mfqm.sticky_board.empty": "Empty Sticky Board Base",

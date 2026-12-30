@@ -40,8 +40,9 @@ public final class AdhesiveClientScene {
     private record Observation(double effort,long animation,int connections,String material,double depth,
                                ItemStack main,ItemStack off,ItemStack boots,double y) {}
     private static boolean running,oldFirstPerson,oldCreativeGroundPhysics,oldStruggleKey;
-    private static final String[] MEDIA={"quicksand","soft_quicksand","mud","quicksand"};
+    private static final String[] MEDIA={"quicksand","soft_quicksand","mud","quicksand","water"};
     private static int mediumIndex;
+    private static double lastSampleY, upwardTravel;
     private static volatile int captureId;
     private static float firstDepth, struggleStart;
     private static boolean observedStruggle;
@@ -377,18 +378,26 @@ public final class AdhesiveClientScene {
                 }
                 case 29->{
                     if(observation==null)return;
-                    require(MEDIA[mediumIndex].equals(observation.material()),"legacy material contact "+observation.material());
+                    require(mediumIndex==4 ? game.player.isInWater() : MEDIA[mediumIndex].equals(observation.material()),"legacy material contact "+observation.material());
+                    lastSampleY=game.player.getY();upwardTravel=0;
                     baseline=observation;phase=30;ticks=0;observation=null;
                 }
                 case 30->{
+                    // Suction can outweigh the jacket during a short window. Measure actual lift separately.
+                    upwardTravel += Math.max(0, game.player.getY() - lastSampleY);
+                    lastSampleY=game.player.getY();
                     if(ticks<30)return;
                     probe(game);
                     if(observation==null)return;
                     double descent=baseline.y()-observation.y();
-                    MFQM.LOGGER.info("MFQM_CLASSIC_MOTION material={} jacket={} ticks={} descent={} serverY={} clientY={}",
-                            MEDIA[mediumIndex],mediumIndex==3,ticks,descent,observation.y(),game.player.getY());
-                    require(mediumIndex==3 ? descent<-.02 : descent>.015,"classic sink and jacket direction");
-                    require(Math.abs(observation.y()-game.player.getY())<.15,"classic position agreement");
+                    MFQM.LOGGER.info("MFQM_CLASSIC_MOTION material={} jacket={} ticks={} descent={} serverY={} clientY={} upwardTravel={}",
+                            MEDIA[mediumIndex],mediumIndex>=3,ticks,descent,observation.y(),game.player.getY(),upwardTravel);
+                    if (mediumIndex == 3) {
+                        require(QuicksandPhysics.hasLifeJacket(game.player) && upwardTravel > .02,"jacket provides lift in quicksand");
+                    } else if (mediumIndex == 4) require(descent < -.02,"water jacket raises player");
+                    else require(descent > .015,"classic sinking without jacket");
+                    if (mediumIndex == 4) require(game.player.getY() > 242, "water lift on client");
+                    else require(Math.abs(observation.y()-game.player.getY())<.15,"classic position agreement");
                     if(++mediumIndex<MEDIA.length){startMedium(game);return;}
                     phase=31;ticks=0;serverReady=false;
                     execute(game,player->{
@@ -507,9 +516,21 @@ public final class AdhesiveClientScene {
         phase=28;ticks=0;serverReady=false;
         execute(game,player->{
             player.setItemSlot(EquipmentSlot.FEET,ItemStack.EMPTY);
-            player.setItemSlot(EquipmentSlot.CHEST,mediumIndex==3 ?
+            player.setItemSlot(EquipmentSlot.CHEST,mediumIndex>=3 ?
                     new ItemStack(com.mfqm.morefunquicksandmod.registry.ModItems.byId("life_jacket")) : ItemStack.EMPTY);
             // Variant zero has a solid mud shelf. The deep variant has no collision floor.
+            if (mediumIndex == 4) {
+                // A deep, enclosed column keeps the player submerged throughout the measurement.
+                var level = player.level();
+                for (int x=93; x<=97; x++) for (int z=18; z<=22; z++) for (int y=240; y<=255; y++) {
+                    boolean wall = x==93 || x==97 || z==18 || z==22 || y==240;
+                    level.setBlock(new BlockPos(x,y,z), (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState(),2);
+                }
+                player.teleportTo(level,95.5,241.2,20.5,java.util.Set.of(),0,0,false);
+                player.setDeltaMovement(Vec3.ZERO);
+                serverReady=true;
+                return;
+            }
             var block=mediumIndex==2 ? com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("mud",3)
                     : ModBlocks.byId(MEDIA[mediumIndex]).defaultBlockState();
             for(int x=35;x<=37;x++)for(int z=-1;z<=1;z++) {

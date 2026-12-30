@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube_column",
   "textures": {
-    "all": "mfqm:blocks/softgravel0"
+    "end": "mfqm:blocks/softgravel0",
+    "side": "mfqm:blocks/softgravel1"
   }
 }

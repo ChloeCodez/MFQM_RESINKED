@@ -30,6 +30,8 @@ public final class PhysicsPortChecks {
     private PhysicsPortChecks() {}
     public static List<String> verify(ServerLevel level, BlockPos origin) {
         var passed = new ArrayList<String>();
+        SurfacePortChecks.verify(level, origin.offset(4,0,4));
+        passed.add("Six contact surfaces: mob splash, spread, wear, resets, wax, both clay families and peat");
         var legacyBlocks = java.util.Set.of("mud", "bog", "soft_snow", "dry_quicksand", "soft_quicksand", "morass",
                 "wet_peat", "peat", "brown_clay", "wax", "quicksand", "sandstone_trap", "jungle_quicksand",
                 "liquid_mire", "stable_liquid_mire", "sinky_liquid", "sinking_slime", "mucus", "mire", "moor",
@@ -174,6 +176,8 @@ public final class PhysicsPortChecks {
             require(QuicksandPhysics.hasWadingBoots(pig), "boots equipment lookup");
             pig.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModItems.byId("life_jacket")));
             require(QuicksandPhysics.hasLifeJacket(pig), "life jacket equipment lookup");
+            verifyJacket(level,origin);
+            passed.add("life jacket: original lift caps, layered liquid, crouch, unsupported media and randomized suction");
             pig.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.byId("gas_mask")));
             require(QuicksandPhysics.breathProtected(pig), "gas mask equipment lookup");
             passed.add("wading boots/life jacket/gas mask equipment are consumed by gameplay");
@@ -235,11 +239,53 @@ public final class PhysicsPortChecks {
             require(level.getBlockState(origin).is(ModBlocks.byId("meat_hole")), "directional wall creates matching mouth");
             require(level.getBlockEntity(south) instanceof com.mfqm.morefunquicksandmod.blockentity.MechanismBlockEntity, "meat wall has registered behavior block entity");
             passed.add("wetness/heat/crust/gas/orphan-mouth/directional-mouth/block-entity lifecycles");
+            level.setBlock(origin, MediumReactions.block("sandstone_trap", 0), 3);
+            level.setBlock(origin.above(), MediumReactions.block("sandstone_trap", 1), 3);
+            level.setBlock(origin.above(2), Blocks.SANDSTONE.defaultBlockState(), 3);
+            require(level.getBlockState(origin).is(ModBlocks.byId("sandstone_trap")), "unpowered trap");
+            level.setBlock(origin.above(2), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+            require(level.getBlockState(origin).is(ModBlocks.byId("quicksand")) &&
+                    level.getBlockState(origin.above()).is(ModBlocks.byId("quicksand")), "powered trap chain");
+            passed.add("sandstone trap remains disguised until redstone activates the chain");
             return List.copyOf(passed);
         } finally {
             if (pig != null) pig.discard();
             for (var entry : saved.entrySet()) level.setBlock(entry.getKey(), entry.getValue(), 3);
         }
+    }
+    private static void verifyJacket(ServerLevel level, BlockPos pos) {
+        var rng = new java.util.SplittableRandom(17);
+        var upper = level.getBlockState(pos.above());
+        try {
+            var deep = QuicksandPhysics.jacketSample(level,pos.getX()+.5,pos.getY()+.4,pos.getZ()+.5);
+            require(deep.lift(rng) == .0325, "deep quicksand jacket cap");
+            level.setBlock(pos.above(),Blocks.WATER.defaultBlockState(),2);
+            var mixed = QuicksandPhysics.jacketSample(level,pos.getX()+.5,pos.getY()+.4,pos.getZ()+.5);
+            require(mixed.lift(rng) == .065, "stronger water above quicksand");
+        } finally {
+            level.setBlock(pos.above(),upper,2);
+        }
+        require(new ClassicMotion.Buoyancy(10.25,1).lift(rng) == .01625,"special jacket cap");
+        require(new ClassicMotion.Buoyancy(.5,.1).lift(rng) == 0,"shallow cutoff");
+        require(ClassicMotion.jacketFactor(SinkingMaterial.TAR)==0 && ClassicMotion.jacketFactor(SinkingMaterial.GLUE)==0,
+                "unsupported materials");
+        int pulls=0;
+        for(int seed=0;seed<128;seed++) {
+            var on=new ClassicMotion.Input();
+            var off=new ClassicMotion.Input();
+            var crouch=new ClassicMotion.Input();
+            double y=0;
+            for(int t=0;t<48;t++) {
+                var m=SinkingMaterial.QUICKSAND;
+                var a=on.step(m,0,t,seed,y,2,1.62,0,false,false,false,0,false,false,true,false);
+                var b=off.step(m,0,t,seed,y,2,1.62,0,false,false,false,0,false,false,false,false);
+                var c=crouch.step(m,0,t,seed,y,2,1.62,0,false,false,true,0,false,false,true,false);
+                require(Math.abs(b.sink()-a.sink()-.0325)<1e-8 && b.sink()==c.sink(),"paired jacket lift and crouch");
+                if(a.suction()>0) pulls++;
+                y-=a.sink();
+            }
+        }
+        require(pulls>0,"jacket preserves suction");
     }
     private static void require(boolean result, String message) {
         if (!result) throw new IllegalStateException("MFQM physics verification failed: " + message);

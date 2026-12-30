@@ -1,8 +1,8 @@
 {
   "textures": {
-    "side": "mfqm:blocks/moss_front",
+    "side": "mfqm:blocks/moss_up",
     "top": "mfqm:blocks/moss_up",
-    "particle": "mfqm:blocks/moss_front"
+    "particle": "mfqm:blocks/moss_up"
   },
   "elements": [
     {

@@ -86,6 +86,13 @@ public final class MfqmClient {
         event.register(id("sticky_board_color"),LegacyFluidRendering.StickyBoardTintSource.MAP_CODEC);
     }
     @SubscribeEvent public static void blockColors(RegisterColorHandlersEvent.Block event){
+        event.register((state, level, pos, index) -> {
+            int variant = state.getValue(com.mfqm.morefunquicksandmod.block.LegacyStateBlock.VARIANT);
+            if (index != 0 || (variant >= 3 && variant <= 5)) return -1;
+            if (variant == 0 || variant == 2) return 0xff000000 | 10536285;
+            return 0xff000000 | (level == null || pos == null ? 4764952
+                    : net.minecraft.client.renderer.BiomeColors.getAverageGrassColor(level, pos));
+        }, ModBlocks.byId("moor_grass"));
         event.register(LegacyFluidRendering::stickyBoardBlockColor,ModBlocks.byId("sticky_board"));
     }
     @SubscribeEvent public static void coatingReload(net.neoforged.neoforge.client.event.AddClientReloadListenersEvent event) {

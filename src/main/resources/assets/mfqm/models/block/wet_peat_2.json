@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/cube_all",
   "textures": {
-    "all": "mfqm:blocks/peat0"
+    "all": "mfqm:blocks/peat2"
   }
 }

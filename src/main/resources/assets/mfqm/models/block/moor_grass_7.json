@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cross",
+  "parent": "minecraft:block/tinted_cross",
   "textures": {
-    "cross": "mfqm:blocks/bog_grass"
+    "cross": "minecraft:block/short_grass"
   },
   "render_type": "minecraft:cutout"
 }
