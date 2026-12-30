@@ -13,6 +13,7 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -44,6 +45,8 @@ public final class EntityPortChecks {
         ServerPlayer player=new ServerPlayer(level.getServer(),level,profile,ClientInformation.createDefault());
         // FakePlayer supplies a packet sink; use a normal ServerPlayer because FakePlayer forbids all mounts.
         player.connection=new FakePlayer(level,profile).connection;
+        // ServerPlayer rejects damage until the simulated client completes its loading handshake.
+        player.connection.markClientLoaded();
         player.setPos(origin.getX()+.5,origin.getY()+.1,origin.getZ()+.5);
         try {
             require(ModEntities.ENTITIES.getEntries().size()==18,"18 registered entity types");
@@ -60,6 +63,62 @@ public final class EntityPortChecks {
             for(int dy=-1;dy<=3;dy++)for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
                 BlockPos pos=origin.offset(dx,dy,dz);require(level.hasChunkAt(pos),"probe loaded");saved.put(pos,level.getBlockState(pos));level.setBlock(pos,dy==-1?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState(),2);
             }
+            for (var type : List.of(ModEntities.VORE_SLIME,ModEntities.MUDDY_BLOB,ModEntities.SAND_BLOB,ModEntities.TAR_SLIME)) {
+                BlobEntity mob=type.get().create(level,EntitySpawnReason.TRIGGERED);
+                require(mob!=null,"capture probe");
+                probes.add(mob);
+                mob.setNoAi(true);
+                mob.setNoGravity(true);
+                mob.setPos(Vec3.atBottomCenterOf(origin));
+                player.setPos(mob.position());
+                player.removeAllEffects();
+                player.setHealth(5);
+                player.invulnerableTime=0;
+                mob.tryCapture(level,player);
+                require(player.getVehicle()==mob,"low-health capture "+mob.kind());
+                float initial=mob.targetDepth();
+                mob.tick();
+                float first=initial+mob.kind().sink+mob.kind().pulse;
+                require(Math.abs(mob.targetDepth()-first)<.0001 && Math.abs(mob.swallowDepth()-.1F*first)<.0001,
+                        "first pulse and smoothing "+mob.kind());
+                int delay=mob.pullDelay();
+                require(delay>=mob.kind().pullTicks && delay<mob.kind().pullTicks+10,"species pull timer");
+                int expected=switch(mob.kind()){case VORE->5;case MUD->10;case TAR->20;case SAND->-1;};
+                for (var effect : List.of(MobEffects.MINING_FATIGUE,MobEffects.WEAKNESS)) {
+                    var status=player.getEffect(effect);
+                    require(expected<0 ? status==null : status!=null && status.getAmplifier()==expected && status.getDuration()==100,
+                            "capture debuff "+mob.kind());
+                }
+                for(int i=0;i<delay;i++)mob.tick();
+                require(Math.abs(mob.targetDepth()-first-delay*mob.kind().sink)<.001,"no early pulse");
+                mob.tick();
+                require(Math.abs(mob.targetDepth()-first-(delay+1)*mob.kind().sink-mob.kind().pulse)<.001,"second pulse");
+                var savedMob=TagValueOutput.createWithContext(ProblemReporter.DISCARDING,level.registryAccess());
+                mob.addAdditionalSaveData(savedMob);
+                var copy=type.get().create(level,EntitySpawnReason.LOAD);
+                require(copy!=null,"load capture");
+                probes.add(copy);
+                copy.readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING,level.registryAccess(),savedMob.buildResult()));
+                require(copy.swallowDepth()==mob.swallowDepth() && copy.targetDepth()==mob.targetDepth()
+                        && copy.pullDelay()==mob.pullDelay(),"capture save round trip");
+                player.setInvulnerable(true);
+                for(int t=0;t<460 && mob.swallowDepth()<12.5F;t++) mob.tick();
+                player.setInvulnerable(false);
+                require(mob.swallowDepth()>=12.5F && mob.swallowDepth()<=14 && !mob.shouldRiderSit(),
+                        "deep capture threshold and rider pose "+mob.kind());
+                player.setHealth(player.getMaxHealth());
+                player.invulnerableTime=0;
+                mob.damageCaptive(level,player);
+                require(player.getHealth()<player.getMaxHealth(),"capture damage "+mob.kind());
+                player.setShiftKeyDown(true);
+                mob.tick();
+                require(!player.isPassenger() && !mob.isVehicle() && mob.targetDepth()==0 && mob.swallowDepth()==0,
+                        "sneak releases both sides "+mob.kind());
+                player.setShiftKeyDown(false);
+                player.setHealth(player.getMaxHealth()); player.removeAllEffects();
+                passed.add("classic "+mob.kind()+" low-health contact, smoothing, timed pulls, effects, save/load, damage and sneak release");
+            }
+            player.setPos(origin.getX()+.5,origin.getY()+.1,origin.getZ()+.5);
             BlobEntity mud=ModEntities.MUDDY_BLOB.get().create(level,EntitySpawnReason.TRIGGERED);require(mud!=null,"mud blob");probes.add(mud);mud.setPos(player.position());
             require(player.startRiding(mud,true,true),"capture actual player passenger");mud.tick();
             require(player.getVehicle()==mud && mud.swallowDepth()>0,"captured passenger sinks");
@@ -77,6 +136,7 @@ public final class EntityPortChecks {
             require(loaded.hurtServer(level,level.damageSources().genericKill(),1000), "actual loaded blob death");
             require(level.getEntitiesOfClass(ItemEntity.class,area).stream().anyMatch(item->!existingItems.contains(item.getUUID()) && item.getItem().is(Items.WOODEN_SWORD)),"death returns stolen original tool");
             passed.add("HARD tool theft, persistent inventory, no natural despawn, and death item return");
+            player.removeAllEffects();
             var pit=ModBlocks.byId("swallowing_flesh").defaultBlockState();level.setBlock(origin,pit,2);
             TentacleEntity tentacle=ModEntities.TENTACLES.get().create(level,EntitySpawnReason.TRIGGERED);require(tentacle!=null,"tentacle");probes.add(tentacle);tentacle.setPos(Vec3.atCenterOf(origin));tentacle.bind(player);tentacle.tick();
             require(tentacle.extension()>0 && tentacle.victim()==player,"valid pit grows appendage with UUID victim");
@@ -85,14 +145,29 @@ public final class EntityPortChecks {
             for (String medium : List.of("mud", "jungle_quicksand", "soft_quicksand", "swallowing_flesh")) {
                 boolean isMud = !medium.equals("swallowing_flesh");
                 level.setBlock(origin, ModBlocks.byId(medium).defaultBlockState(), 2);
+                player.removeAllEffects();
                 ModEntities.spawnTentacle(player, origin, isMud);
                 var spawned = level.getEntitiesOfClass(TentacleEntity.class, area).stream().filter(entity -> entity.victim() == player && !entity.isRemoved()).findFirst().orElseThrow();
                 probes.add(spawned);
                 spawned.tick();
                 require(!spawned.isRemoved() && spawned.extension() > 0, medium + " newly spawned tentacle survives first tick");
                 player.setDeltaMovement(Vec3.ZERO);
-                for (int tick = 0; tick < 10; tick++) spawned.tick();
+                player.removeAllEffects();
+                for (int tick=1;tick<60;tick++) spawned.tick();
+                require(player.getDeltaMovement().y==0,medium+" no pull during telegraph");
+                spawned.applyDebuffs(player);
+                require(player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()==17 &&
+                        player.getEffect(MobEffects.WEAKNESS).getAmplifier()==5,"first grip strength");
+                spawned.tick();
                 require(player.getDeltaMovement().y < 0, medium + " appendage actually pulls victim");
+                for(int tick=0;tick<99;tick++) spawned.tick();
+                spawned.applyDebuffs(player);
+                require(player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()==33 &&
+                        player.getEffect(MobEffects.WEAKNESS).getAmplifier()==9,"grip strength increases");
+                player.setPos(player.getX()+2.2,player.getY(),player.getZ());
+                for(int tick=0;tick<20 && !spawned.isRemoved();tick++) spawned.tick();
+                require(spawned.isRemoved(),medium+" moving out of range releases");
+                player.setPos(origin.getX()+.5,origin.getY()+.1,origin.getZ()+.5);
                 spawned.discard();
             }
             for (String medium : List.of("mire", "moor", "quicksand", "larvae")) {
@@ -100,7 +175,22 @@ public final class EntityPortChecks {
                 ModEntities.spawnTentacle(player, origin, !medium.equals("larvae"));
                 require(level.getEntitiesOfClass(TentacleEntity.class, area).stream().noneMatch(entity -> entity.victim() == player && !entity.isRemoved()), medium + " rejects unsupported pit");
             }
-            passed.add("all four legacy tentacle media survive spawning and pull; unsupported pits reject spawning");
+            passed.add("four tentacle media: 60-tick warning, pull, escalating debuffs and distance escape; unsupported pits rejected");
+            player.removeAllEffects(); player.setDeltaMovement(Vec3.ZERO); player.invulnerableTime=0;
+            level.setBlock(origin,Blocks.AIR.defaultBlockState(),2);
+            var bee=ModEntities.BEE.get().create(level,EntitySpawnReason.TRIGGERED);
+            require(bee!=null,"create bee probe");
+            probes.add(bee);
+            bee.setPos(player.position().add(.25,.3,0));
+            bee.setTarget(player);
+            float beforeSting=player.getHealth();
+            bee.tick();
+            require(player.getHealth()<beforeSting,"bee stings a nearby player");
+            float afterSting=player.getHealth();player.invulnerableTime=0;
+            bee.tick();
+            require(player.getHealth()==afterSting,"bee attack cooldown");
+            player.setHealth(player.getMaxHealth());
+            passed.add("hostile bee sting and attack cooldown");
             for(Direction direction:Direction.Plane.HORIZONTAL)level.setBlock(origin.relative(direction),Blocks.AIR.defaultBlockState(),2);level.setBlock(origin,Blocks.AIR.defaultBlockState(),2);
             LiquidProjectileEntity potion=ModEntities.SINKING_POTION.get().create(level,EntitySpawnReason.TRIGGERED);require(potion!=null,"potion");probes.add(potion);potion.setOwner(player);potion.setMedium(ModBlocks.byId("sinky_liquid").defaultBlockState());potion.setPos(Vec3.atCenterOf(origin));
             // Placement levels and terrain fusion have separate checks. Keep this impact probe

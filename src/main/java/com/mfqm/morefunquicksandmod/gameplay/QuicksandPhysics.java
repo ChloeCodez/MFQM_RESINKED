@@ -58,6 +58,7 @@ public final class QuicksandPhysics {
     private static final class Prediction {
         final WeakReference<net.minecraft.world.level.Level> level;
         long clock, rescueSequence, rescueUntil, externalSequence, externalUntil;
+        final ClassicMotion.Input classic = new ClassicMotion.Input();
         final SinkingMotion.SinkLedger sink;
         float previousYaw;
         long travelTick=Long.MIN_VALUE;
@@ -112,6 +113,11 @@ public final class QuicksandPhysics {
         if (!entity.level().isClientSide()) entity.syncData(ModAttachmentTypes.SINKING_STATE.get());
     }
 
+    private static double rescueLimit(Entity entity) {
+        return ClassicMotion.rescueLimit(SinkingMaterial.byId(state(entity).material),
+                entity.level().getGameTime(),entity.getUUID().getLeastSignificantBits());
+    }
+
     /** Connectors call this after resolving their server-owned target and anchor. */
     public static void rescue(Entity target, Vec3 anchor, double strength) {
         if (!(target.level() instanceof ServerLevel) || !target.isAlive() || !Double.isFinite(strength)) return;
@@ -122,7 +128,8 @@ public final class QuicksandPhysics {
         double amount = Math.clamp(strength, .005, .25);
         Vec3 pull = direction.normalize().scale(amount);
         var motion = target.getDeltaMovement();
-        target.setDeltaMovement(motion.x * .7 + pull.x, Math.max(motion.y, Math.max(.035, pull.y)), motion.z * .7 + pull.z);
+        double limit=rescueLimit(target);
+        target.setDeltaMovement(motion.x * .7 + pull.x, Math.max(motion.y, Math.min(limit,Math.max(.035, pull.y))), motion.z * .7 + pull.z);
         target.hurtMarked = true;
         target.fallDistance = 0;
         var state=state(target);state.rescueTicks = 6;state.rescueSequence++;
@@ -393,7 +400,7 @@ public final class QuicksandPhysics {
         // Before move(), this tick's displacement is still zero. Include the small,
         // viscosity-limited intended step rather than treating raw W as a full block.
         if(input!=null)horizontal=Math.max(horizontal,input.horizontalDistance()*.02*contact.material.motion.shallowMobility());
-        if (Math.abs(Mth.wrapDegrees(living.getYRot() - state.previousYaw)) > 10) horizontal += .045;
+        boolean turned = Math.abs(Mth.wrapDegrees(living.getYRot() - state.previousYaw)) > 10;
         boolean freshInput = !level.isClientSide() && state.inputTick != Long.MIN_VALUE && level.getGameTime() - state.inputTick >= 0 && level.getGameTime() - state.inputTick < 10;
         boolean jump = freshInput ? state.jumpInput : living.isJumping() || movement.y > .15;
         boolean sneak = freshInput ? state.sneakInput : living.isShiftKeyDown();
@@ -401,20 +408,29 @@ public final class QuicksandPhysics {
         if (contact.material == SinkingMaterial.MIRE && MediumReactions.variant(contact.block) >= 6) boots = false;
         boolean jacket = contact.material != SinkingMaterial.GLUE && hasLifeJacket(living);
         var resistance = LegacyResistance.forMaterial(contact.material.id, MediumReactions.variant(contact.block));
-        var result = SinkingMotion.calculate(contact.material.motion, resistance, living instanceof Player ? 1.62 : 1.5,
-                contact.depth, horizontal, jump, sneak, state.cachedLoad, boots, jacket);
-        double sink = result.downwardSpeed();
-        sink+=extraSink;
-        // Glue has no passive suction, load sink or flotation. Its accepted struggle delta is authoritative.
-        if(contact.material==SinkingMaterial.GLUE)sink=extraSink;
+        double height=living instanceof Player ? 1.62 : 1.5;
+        if (contact.material==SinkingMaterial.GLUE)
+            return new Motion(SinkingMotion.withResistance(contact.material.motion,resistance,height,
+                    contact.depth,sneak && !jump,extraSink),extraSink,false);
+        boolean stick = living instanceof Player player && player.isUsingItem()
+                && itemId(player.getUseItem()).equals("long_stick") && player.getFoodData().getFoodLevel() > 6;
+        var history=level.isClientSide() ? CLIENT_PREDICTIONS.get(living).classic : state.classic;
+        boolean shod=(!ModConfig.SERVER_SPEC.isLoaded() || ModConfig.SERVER.realisticBoots.get())
+                && !living.getItemBySlot(EquipmentSlot.FEET).isEmpty();
+        var classic=history.step(contact.material, MediumReactions.variant(contact.block), level.getGameTime(),
+                living.getUUID().getLeastSignificantBits(), living.getY(), contact.depth,
+                height, horizontal, turned, jump, sneak,
+                state.cachedLoad, boots, shod, jacket, stick);
+        double sink=classic.sink()+extraSink;
+        if (classic.suction()>0 && level instanceof ServerLevel server)
+            server.playSound(null,living.blockPosition(),net.minecraft.sounds.SoundEvents.MAGMA_CUBE_JUMP,
+                    net.minecraft.sounds.SoundSource.BLOCKS,.25F,.25F);
         // A still dry surface supports a shallow body; movement and jumping progressively rupture it.
         boolean crust = (contact.material == SinkingMaterial.MIRE || contact.material == SinkingMaterial.SINKING_CLAY)
                 && MediumReactions.variant(contact.block) < 4 && contact.depth < .35;
         if (crust && state.cachedLoad < .5 && !jump) sink = contact.depth > .12 ? -.01 : .002;
-        boolean stick = living instanceof Player player && player.isUsingItem()
-                && itemId(player.getUseItem()).equals("long_stick") && player.getFoodData().getFoodLevel() > 6;
-        if (stick && contact.depth < 2.5) sink -= .022;
-        return new Motion(result,sink,boots);
+        var result=SinkingMotion.withResistance(contact.material.motion,resistance,height,contact.depth,sneak && !jump,sink);
+        return new Motion(result,sink,classic.floating());
     }
 
     /** Applies footwear residual sticky drag to horizontal input during ordinary ground travel. */
@@ -588,7 +604,7 @@ public final class QuicksandPhysics {
         double retention=rescued || external?.7:motion.result.momentumRetention();
         if(!binding.isEmpty() && !rescued && !external)retention=.35;
         double vertical=-motion.sink;
-        if(rescued)vertical=Math.max(velocity.y,Math.max(.025,vertical));
+        if(rescued)vertical=Math.max(velocity.y,Math.max(Math.min(.025,rescueLimit(living)),vertical));
         else if(external)vertical=velocity.y-living.getGravity();
         else if(contact!=null && contact.material!=SinkingMaterial.GLUE && velocity.y<-.15 && state.contactTicks<4)vertical=Math.max(-.12,velocity.y*.35);
         if(!binding.isEmpty() && !rescued && !external) {
@@ -638,7 +654,7 @@ public final class QuicksandPhysics {
             var after=living.getDeltaMovement();living.setDeltaMovement(after.x,0,after.z);
         }
         living.fallDistance=0;
-        if(contact!=null && motion.boots && contact.depth<contact.material.motion.bootLimit())living.setOnGround(true);
+        if(contact!=null && motion.boots)living.setOnGround(true);
         if(client) {
             prediction.travelTick=tick;prediction.travelMaterial=travelMaterial;
             prediction.velocity=living.getDeltaMovement();prediction.remainder=remainder;
@@ -671,7 +687,7 @@ public final class QuicksandPhysics {
         if (AdhesionController.exempt(living)) { removeDrag(living); return; }
         var calculated=motion(living,contact,state,state.struggleResult==null?0:state.struggleResult.sinkDelta(),null);
         var result=calculated.result;
-        double sink=state.rescueTicks>0?-.025:calculated.sink;
+        double sink=state.rescueTicks>0?-Math.min(.025,rescueLimit(living)):calculated.sink;
         Vec3 velocity = living.getDeltaMovement();
         double vertical = -sink;
         if (contact.material!=SinkingMaterial.GLUE && velocity.y < -.15 && state.contactTicks < 4) vertical = Math.max(-.12, velocity.y * .35);
@@ -682,7 +698,7 @@ public final class QuicksandPhysics {
         double retention = state.rescueTicks > 0 || state.externalMotionTicks>0 ? .7 : result.momentumRetention();
         living.setDeltaMovement(velocity.x * retention, vertical, velocity.z * retention);
         living.fallDistance = 0;
-        if (calculated.boots && contact.depth < contact.material.motion.bootLimit()) living.setOnGround(true);
+        if (calculated.boots) living.setOnGround(true);
         // LocalPlayer predicts ordinary viscosity and consumes synchronized costs.
         // Sending our zero/input-less server delta every tick would erase its input
         // and replay the already synchronized adhesive force. Genuine pulls/damage

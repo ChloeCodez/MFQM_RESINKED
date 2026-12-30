@@ -27,7 +27,8 @@ public final class TentacleEntity extends Entity {
     private static final EntityDataAccessor<Float> HEIGHT = SynchedEntityData.defineId(TentacleEntity.class, EntityDataSerializers.FLOAT);
     private EntityReference<LivingEntity> target;
     private float health = 10;
-    private int hurtDelay;
+    private int hurtDelay, age;
+    private boolean retreating;
     public TentacleEntity(EntityType<? extends TentacleEntity> type, Level level) { super(type, level); setNoGravity(true); }
     public boolean isMud() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath().equals("mud_tentacles"); }
     public void bind(LivingEntity victim) { target = EntityReference.of(victim); entityData.set(TARGET, victim.getId()); }
@@ -48,39 +49,64 @@ public final class TentacleEntity extends Entity {
         boolean active = validPit() && health > 0 && victim != null && victim.isAlive() && !victim.isSpectator()
                 && !victim.hasInfiniteMaterials() && victim.level() == level() && distanceToSqr(victim) < 16
                 && (isMud() ? ModConfig.SERVER.mudTentacles.get() : ModConfig.SERVER.tentaclesInFlesh.get());
-        float height = extension();
-        entityData.set(HEIGHT, net.minecraft.util.Mth.clamp(height + (active ? 0.08F : -0.12F), 0, 2));
-        if (!active) { if (extension() <= 0) discard(); return; }
-        entityData.set(TARGET, victim.getId());
-        Vec3 direction = new Vec3(getX()-victim.getX(), 0, getZ()-victim.getZ());
-        double reach = direction.length();
-        if (height > 0.5) {
-            Vec3 pull = direction.scale(0.06).add(0, victim.isShiftKeyDown() ? -0.01 : -0.035, 0);
-            victim.setDeltaMovement(victim.getDeltaMovement().add(pull)); victim.hurtMarked = true;
-            if (tickCount % 20 == 0) {
-                victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 1));
-                victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 60, 1));
-            }
-            QuicksandPhysics.coat(victim, isMud() ? "mud" : "swallowing_flesh", 5, 600);
-            // Pulling away with a rescue connector or repeated crouching tears the appendage loose.
-            if (reach > 2 || (victim.isShiftKeyDown() && tickCount % 20 == 0)) health -= 1;
+        long time=server.getGameTime();
+        if (!active) retreating=true;
+        if (!retreating) {
+            double distance=Math.hypot(getX()-victim.getX(),getZ()-victim.getZ());
+            double depth=blockPosition().getY()+1-victim.getY();
+            // A target can move out during the wind-up. Check for competing grabs on the legacy clock.
+            if (distance>=2 || depth < -1 || depth>=2 || distance>.75 && time%32==0) retreating=true;
+            if (age<60 && time%32==0 && victim.hasEffect(MobEffects.WEAKNESS)
+                    && victim.hasEffect(MobEffects.MINING_FATIGUE)
+                    && victim.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()>2) retreating=true;
         }
-        if (tickCount % 32 == 0 && isMud()) {
+        if (retreating) {
+            entityData.set(TARGET,-1);
+            entityData.set(HEIGHT,Math.max(0,extension()-.12F));
+            if (extension()<=0) discard();
+            return;
+        }
+        age=Math.min(500,age+1);
+        entityData.set(HEIGHT,Math.min(2F,age/30F));
+        entityData.set(TARGET,victim.getId());
+        Vec3 direction=new Vec3(getX()-victim.getX(),0,getZ()-victim.getZ());
+        double reach=direction.length();
+        if (reach>.75) return;
+        double power=1+(age-60)/100.0;
+        if (time%32==0) applyDebuffs(victim);
+        if (age>60) {
+            double divisor=Math.max(100/power,10);
+            double delta=getY()-victim.getY();
+            double vertical=-.01;
+            if (Math.abs(delta)>.075) vertical+=-.05+delta/(divisor/4);
+            Vec3 pull=direction.scale(reach>=.075 ? 2/divisor : 0).add(0,vertical,0);
+            victim.setDeltaMovement(victim.getDeltaMovement().add(pull)); victim.hurtMarked=true;
+            QuicksandPhysics.coat(victim,isMud() ? "mud" : "swallowing_flesh",5,600);
+        }
+        if (time%32==0 && isMud()) {
             BlockPos pos = blockPosition();
             var state = server.getBlockState(pos);
             for (var property : state.getProperties()) if (property.getName().equals("variant") && property instanceof net.minecraft.world.level.block.state.properties.IntegerProperty integer && integer.getPossibleValues().contains(3))
                 server.setBlock(pos, state.setValue(integer, 3), 3);
         }
     }
+    void applyDebuffs(LivingEntity victim) {
+        if (age<60 || retreating) return;
+        double power=1+(age-60)/100.0;
+        victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE,100,(int)(power*16)+1,false,false));
+        victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,100,(int)(power*4)+1,false,false));
+    }
     @Override public boolean isPickable() { return health > 0; }
     @Override public boolean hurtServer(ServerLevel server, DamageSource source, float damage) {
         if (hurtDelay > 0 || isInvulnerableToBase(source)) return false;
-        health -= damage; hurtDelay = 10; playSound(SoundEvents.SLIME_HURT, 0.5F, 0.5F); return true;
+        health -= damage; hurtDelay = 20; playSound(SoundEvents.SLIME_HURT, 0.5F, 0.5F); return true;
     }
     @Override protected void addAdditionalSaveData(ValueOutput output) {
+        output.putInt("GrabAge",age); output.putBoolean("Retreating",retreating);
         EntityReference.store(target, output, "Target"); output.putFloat("Health", health); output.putFloat("Extension", extension());
     }
     @Override protected void readAdditionalSaveData(ValueInput input) {
+        age=Math.clamp(input.getIntOr("GrabAge",0),0,500); retreating=input.getBooleanOr("Retreating",false);
         target = input.read("Target", EntityReference.<LivingEntity>codec()).orElse(null);
         health = input.getFloatOr("Health", 10); entityData.set(HEIGHT, input.getFloatOr("Extension", 0));
     }

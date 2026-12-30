@@ -51,7 +51,7 @@ public final class BootPersistenceChecks {
     }
     private static ItemStack expected(ServerLevel level) {
         var item=new ItemStack(Items.DIAMOND_BOOTS);item.setDamageValue(73);
-        item.set(DataComponents.CUSTOM_NAME,Component.literal("MFQM 持久留靴回归"));
+        item.set(DataComponents.CUSTOM_NAME,Component.literal("MFQM boot persistence regression"));
         item.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING),3);
         return item;
     }

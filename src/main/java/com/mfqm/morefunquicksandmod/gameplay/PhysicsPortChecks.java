@@ -111,6 +111,26 @@ public final class PhysicsPortChecks {
                 saved.put(at, level.getBlockState(at));
                 level.setBlock(at, ModBlocks.byId("quicksand").defaultBlockState(), 2);
             }
+            // Select an eligible rising-suction roll without changing the world clock or RNG.
+            long now=level.getGameTime();
+            double y=origin.getY()+3;
+            long seed=0;
+            for (;seed<4096;seed++) {
+                var probe=new ClassicMotion.Input();
+                probe.step(SinkingMaterial.QUICKSAND,0,now-1,seed,y-.02,1.02,1.5,0,false,false,false,0,false,false,false,false);
+                if (probe.step(SinkingMaterial.QUICKSAND,0,now,seed,y,1,1.5,0,false,false,false,0,false,false,false,false).suction()>0) break;
+            }
+            require(seed<4096,"find rising suction roll");
+            var rising=EntityType.PIG.create(level,EntitySpawnReason.TRIGGERED);
+            require(rising!=null,"create suction probe");
+            rising.setUUID(new java.util.UUID(1,seed));
+            rising.setPos(origin.getX()+.5,y,origin.getZ()+.5);
+            rising.setOldPosAndRot();
+            QuicksandPhysics.state(rising).classic.step(SinkingMaterial.QUICKSAND,0,now-1,seed,y-.02,1.02,1.5,0,false,false,false,0,false,false,false,false);
+            QuicksandPhysics.tick(rising,level);
+            require(rising.getDeltaMovement().y<-.4,"upward motion triggers legacy quicksand suction");
+            rising.discard();
+            passed.add("rising entity receives a randomized quicksand suction impulse in a real block column");
             pig.setPos(origin.getX() + .5, origin.getY() + .2, origin.getZ() + .5);
             var state = QuicksandPhysics.state(pig);
             require(QuicksandPhysics.findContact(pig, level) != null, "physical body contact");

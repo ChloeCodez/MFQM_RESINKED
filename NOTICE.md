@@ -1,13 +1,13 @@
-# 原作者声明与第三方材料
+# Original credits and third-party materials
 
-本项目基于 More Fun Quicksand Mod 1.1.1 / Minecraft 1.7.10 的移植。
+[Original Chinese notice](NOTICE.zh-CN.md)
 
-原作者及贡献者署名包含 MrBlackGoo、CrishNate、elix_x、VanderCat、Sanic。本导出保留这些署名。
+This project ports More Fun Quicksand Mod 1.1.1 for Minecraft 1.7.10. It retains the original credits to MrBlackGoo, CrishNate, elix_x, VanderCat and Sanic.
 
-## 项目许可证
+## Project license
 
-根据项目维护者于 2026-10-06 确认的原作者授权，本导出项目的源码、修改和模组资源采用 [MIT License](LICENSE)。维护者说明原作者已开放授权，允许修改与逆向，并确认可以将整个项目按 MIT 授权。
+According to the project maintainer's confirmation on October 6, 2026, the original author authorized modifications and reverse engineering and allowed the entire project to be released under the [MIT License](LICENSE). The maintainer applies that license to the source code, changes and mod assets in this distribution.
 
-源码来源包括原始代码/行为移植，资源来源包括恢复的纹理、动画、声音、标志和语言，以及从旧生成代码恢复的结构模板/数据。原作者署名和历史来源记录保留。历史审查文档中的 `All Rights Reserved` 描述为迁移前状态，本导出的当前许可证以 LICENSE 为准。
+The port draws on the original code and behavior. Recovered assets include textures, animations, sounds, logos and translations. Structure templates and data were recovered from the old world generation code. The project retains the original credits and provenance records. References to "All Rights Reserved" in historical reviews describe the situation before the migration. See LICENSE for the current terms of this distribution.
 
-Gradle Wrapper 与 Minecraft、NeoForge 等第三方工具和依赖保留各自声明，不由本项目的 MIT 条款重新授权。Minecraft 与 NeoForge 游戏依赖没有随本源码导出打包。
+The Gradle Wrapper, Minecraft, NeoForge and other third-party tools and dependencies retain their own terms. The project's MIT license does not relicense them. This source distribution excludes the Minecraft and NeoForge game dependencies.

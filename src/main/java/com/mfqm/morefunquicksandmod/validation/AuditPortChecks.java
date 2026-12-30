@@ -92,7 +92,7 @@ public final class AuditPortChecks {
             blob.setPos(player.position());
             require(level.addFreshEntity(blob), "spawn blob");
             var tool = new ItemStack(Items.WOODEN_SWORD);
-            tool.setDamageValue(7); tool.set(DataComponents.CUSTOM_NAME, Component.literal("保留原始武器"));
+            tool.setDamageValue(7); tool.set(DataComponents.CUSTOM_NAME, Component.literal("Preserve original weapon"));
             player.setItemInHand(InteractionHand.MAIN_HAND, tool.copy());
             blob.hurtServer(level, level.damageSources().playerAttack(player), 1);
             require(player.getMainHandItem().isEmpty(), "actual theft");

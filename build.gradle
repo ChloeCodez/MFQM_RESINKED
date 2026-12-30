@@ -71,7 +71,7 @@ tasks.register('verifySinkingMotion', JavaExec) {
 }
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 tasks.named('check') { dependsOn tasks.named('verifySinkingMotion') }
-['AdhesiveRules', 'StruggleRules', 'AdhesiveMotion', 'AdhesiveContact', 'GlueColors', 'ResidualDragRules'].each { suite ->
+['ClassicMotion', 'AdhesiveRules', 'StruggleRules', 'AdhesiveMotion', 'AdhesiveContact', 'GlueColors', 'ResidualDragRules'].each { suite ->
     def verifier = tasks.register("verify${suite}", JavaExec) {
         dependsOn tasks.named('testClasses')
         classpath = sourceSets.test.runtimeClasspath

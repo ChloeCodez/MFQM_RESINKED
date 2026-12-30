@@ -4,6 +4,9 @@ import com.mfqm.morefunquicksandmod.MFQM;
 import com.mfqm.morefunquicksandmod.ModConfig;
 import com.mfqm.morefunquicksandmod.block.StickyBoardBlock;
 import com.mfqm.morefunquicksandmod.entity.StuckBootsEntity;
+import com.mfqm.morefunquicksandmod.entity.BlobEntity;
+import com.mfqm.morefunquicksandmod.registry.ModEntities;
+import net.minecraft.world.effect.MobEffects;
 import com.mfqm.morefunquicksandmod.gameplay.QuicksandPhysics;
 import com.mfqm.morefunquicksandmod.registry.ModBlocks;
 import net.minecraft.client.CameraType;
@@ -37,6 +40,10 @@ public final class AdhesiveClientScene {
     private record Observation(double effort,long animation,int connections,String material,double depth,
                                ItemStack main,ItemStack off,ItemStack boots,double y) {}
     private static boolean running,oldFirstPerson,oldCreativeGroundPhysics,oldStruggleKey;
+    private static final String[] MEDIA={"quicksand","soft_quicksand","mud","quicksand"};
+    private static int mediumIndex;
+    private static volatile int captureId;
+    private static float firstDepth;
     private static double oldBootChance;
     private static volatile double restingY;
     private static int sample,phase,ticks,acceptedPresses,boardPressRequests;
@@ -96,10 +103,18 @@ public final class AdhesiveClientScene {
         var boots=new ItemStack(Items.DIAMOND_BOOTS);boots.setDamageValue(17);
         boots.set(DataComponents.CUSTOM_NAME,Component.literal("MFQM validation boots"));return boots;
     }
+    private static void enterGroundedMode(ServerPlayer player, GameType mode) {
+        // The texture camera starts in spectator mode. Send the final flight flag
+        // even if setGameMode is a no-op on a subsequent scene reset.
+        player.setGameMode(mode);
+        player.getAbilities().flying = false;
+        player.onUpdateAbilities();
+    }
+
     private static void reset(Minecraft game) {
         phase=0;ticks=0;serverReady=false;observation=null;baseline=null;accepted=null;
         execute(game,player->{
-            player.setGameMode(GameType.SURVIVAL);player.getAbilities().flying=false;
+            enterGroundedMode(player, GameType.SURVIVAL);
             player.setHealth(player.getMaxHealth());player.getFoodData().setFoodLevel(20);
             player.setItemSlot(EquipmentSlot.FEET,fixtureBoots());
             player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.STONE));
@@ -202,6 +217,9 @@ public final class AdhesiveClientScene {
                 }
                 case 12->{
                     if(observation==null)return;
+                    require(game.gameMode.getPlayerMode() == GameType.SURVIVAL
+                            && !game.player.getAbilities().flying && !game.player.getAbilities().mayfly,
+                            "survival jump requires synchronized non-flying abilities");
                     require(observation.material().equals("glue"),"sustained-jump probe starts inside deep glue");
                     baseline=observation;jumpStartY=baseline.y();maxJumpY=game.player.getY();
                     previousInput=game.player.input;
@@ -218,7 +236,7 @@ public final class AdhesiveClientScene {
                     require(observation.effort()>baseline.effort(),"suppressed physical jump retains real struggle intent on the server");
                     restoreInput(game);
                     phase=14;ticks=0;serverReady=false;
-                    execute(game,player->{ModConfig.SERVER.creativeGroundPhysics.set(false);player.setGameMode(GameType.CREATIVE);player.getAbilities().flying=false;
+                    execute(game,player->{ModConfig.SERVER.creativeGroundPhysics.set(false);enterGroundedMode(player, GameType.CREATIVE);
                         player.teleportTo(player.level(),51.2,252.75,.5,java.util.Set.of(),0,0,false);
                         player.setDeltaMovement(Vec3.ZERO);serverReady=true;});
                 }
@@ -234,13 +252,14 @@ public final class AdhesiveClientScene {
                 case 16->{
                     maxJumpY=Math.max(maxJumpY,game.player.getY());probe(game);
                     if(ticks<20 || observation==null)return;
+                    require(!game.player.getAbilities().flying, "creative jump must not use flight");
                     require(maxJumpY>jumpStartY+.1,"creative glue immunity preserves real physical jumping");
                     require(observation.connections()==0 && observation.effort()==0,"creative jumping does not create glue restraint or struggle cost");
                     MFQM.LOGGER.info("MFQM_ADHESIVE_CREATIVE_JUMP_PRESERVED startY={} maxClientY={} connections={} effort={}",
                             jumpStartY,maxJumpY,observation.connections(),observation.effort());
                     restoreInput(game);
                     phase=17;ticks=0;serverReady=false;
-                    execute(game,player->{ModConfig.SERVER.creativeGroundPhysics.set(oldCreativeGroundPhysics);player.setGameMode(GameType.SURVIVAL);player.getAbilities().flying=false;
+                    execute(game,player->{ModConfig.SERVER.creativeGroundPhysics.set(oldCreativeGroundPhysics);enterGroundedMode(player, GameType.SURVIVAL);
                         player.teleportTo(player.level(),36.5,253,.5,java.util.Set.of(),0,0,false);
                         player.setDeltaMovement(Vec3.ZERO);serverReady=true;});
                 }
@@ -348,12 +367,108 @@ public final class AdhesiveClientScene {
                     MFQM.LOGGER.info("MFQM_ADHESIVE_DEPLETED_BOARD_JUMP_PRESERVED startY={} maxClientY={} effort={} connections={}",
                             jumpStartY,maxJumpY,observation.effort(),observation.connections());
                     restoreInput(game);
+                    mediumIndex=0;
+                    startMedium(game);
+                }
+                case 28->{
+                    if(!serverReady || ticks<12)return;
+                    observation=null;probe(game);phase=29;ticks=0;
+                }
+                case 29->{
+                    if(observation==null)return;
+                    require(MEDIA[mediumIndex].equals(observation.material()),"legacy material contact "+observation.material());
+                    baseline=observation;phase=30;ticks=0;observation=null;
+                }
+                case 30->{
+                    if(ticks<30)return;
+                    probe(game);
+                    if(observation==null)return;
+                    double descent=baseline.y()-observation.y();
+                    MFQM.LOGGER.info("MFQM_CLASSIC_MOTION material={} jacket={} ticks={} descent={} serverY={} clientY={}",
+                            MEDIA[mediumIndex],mediumIndex==3,ticks,descent,observation.y(),game.player.getY());
+                    require(mediumIndex==3 ? descent<-.02 : descent>.015,"classic sink and jacket direction");
+                    require(Math.abs(observation.y()-game.player.getY())<.15,"classic position agreement");
+                    if(++mediumIndex<MEDIA.length){startMedium(game);return;}
+                    phase=31;ticks=0;serverReady=false;
+                    execute(game,player->{
+                        player.setItemSlot(EquipmentSlot.CHEST,ItemStack.EMPTY);
+                        player.removeAllEffects();
+                        player.teleportTo(player.level(),39.5,253,.5,java.util.Set.of(),0,0,false);
+                        player.setDeltaMovement(Vec3.ZERO);
+                        var blob=ModEntities.MUDDY_BLOB.get().create(player.level(),EntitySpawnReason.TRIGGERED);
+                        require(blob!=null,"create client capture fixture");
+                        blob.setNoAi(true);blob.setPersistenceRequired();blob.setPos(player.position());
+                        require(player.level().addFreshEntity(blob),"spawn capture fixture");
+                        captureId=blob.getId();
+                        serverReady=true;
+                    });
+                }
+                case 31->{
+                    if(!serverReady || !(game.level.getEntity(captureId) instanceof BlobEntity))return;
+                    phase=32;ticks=0;serverReady=false;
+                    execute(game,player->{
+                        var mob=player.level().getEntity(captureId);
+                        require(mob!=null && player.startRiding(mob,true,true),"survival capture on server");
+                        serverReady=true;
+                    });
+                }
+                case 32->{
+                    if(!serverReady || !(game.player.getVehicle() instanceof BlobEntity blob)
+                            || blob.swallowDepth()<=0 || !game.player.hasEffect(MobEffects.WEAKNESS))return;
+                    firstDepth=blob.swallowDepth();
+                    phase=33;ticks=0;
+                }
+                case 33->{
+                    if(ticks<16)return;
+                    require(game.player.getVehicle() instanceof BlobEntity,"rider remains attached before sneak");
+                    float depth=((BlobEntity)game.player.getVehicle()).swallowDepth();
+                    require(depth>firstDepth,"synchronized depth increases");
+                    require(game.player.getEffect(MobEffects.WEAKNESS).getAmplifier()==10
+                            && game.player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()==10
+                            && game.player.hasEffect(MobEffects.SLOWNESS),"client receives original mud effects");
+                    MFQM.LOGGER.info("MFQM_CAPTURE_PROGRESS first={} later={} weakness=10 fatigue=10 slow=true",firstDepth,depth);
+                    previousInput=game.player.input;
+                    game.player.input=new net.minecraft.client.player.ClientInput(){
+                        @Override public void tick(){keyPresses=new net.minecraft.world.entity.player.Input(false,false,false,false,false,true,false);}
+                    };
+                    phase=34;ticks=0;
+                }
+                case 34->{
+                    if(game.player.isPassenger() || ticks<8)return;
+                    restoreInput(game); serverReady=false;phase=35;ticks=0;
+                    execute(game,player->{
+                        var mob=player.level().getEntity(captureId);
+                        require(mob instanceof BlobEntity blob && !player.isPassenger() && !blob.isVehicle()
+                                && blob.swallowDepth()==0,"sneak releases capture on both sides");
+                        mob.discard(); player.removeAllEffects();serverReady=true;
+                    });
+                }
+                case 35->{
+                    if(!serverReady)return;
+                    MFQM.LOGGER.info("MFQM_CAPTURE_ESCAPE_COMPLETE survival=true synchronized=true sneak=true");
                     MFQM.LOGGER.info("MFQM_ADHESIVE_SCENE_COMPLETE screenshots=4 acceptedF={} realNetwork=true survival=true repeatRejected=true sustainedJump=true creativeJump=true boardJump=true releasedBoardJump=true depletedBoardJump=true",acceptedPresses);
                     finish(game);
                 }
                 default->throw new IllegalStateException("invalid scene phase");
             }
         } catch(Throwable failure){fail(game,failure);}
+    }
+    private static void startMedium(Minecraft game) {
+        phase=28;ticks=0;serverReady=false;
+        execute(game,player->{
+            player.setItemSlot(EquipmentSlot.FEET,ItemStack.EMPTY);
+            player.setItemSlot(EquipmentSlot.CHEST,mediumIndex==3 ?
+                    new ItemStack(com.mfqm.morefunquicksandmod.registry.ModItems.byId("life_jacket")) : ItemStack.EMPTY);
+            // Variant zero has a solid mud shelf. The deep variant has no collision floor.
+            var block=mediumIndex==2 ? com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("mud",3)
+                    : ModBlocks.byId(MEDIA[mediumIndex]).defaultBlockState();
+            for(int x=35;x<=37;x++)for(int z=-1;z<=1;z++) {
+                player.level().setBlock(new BlockPos(x,250,z),Blocks.STONE.defaultBlockState(),2);
+                for(int y=251;y<=253;y++)player.level().setBlock(new BlockPos(x,y,z),block,2);
+            }
+            player.teleportTo(player.level(),36.5,252.75,.5,java.util.Set.of(),0,0,false);
+            player.setDeltaMovement(Vec3.ZERO);serverReady=true;
+        });
     }
     private static void press(){MfqmClient.key(new InputEvent.Key(F,GLFW.GLFW_PRESS));MfqmClient.key(new InputEvent.Key(F,GLFW.GLFW_RELEASE));}
     private static void probe(Minecraft game) {

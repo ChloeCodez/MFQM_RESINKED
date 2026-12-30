@@ -31,24 +31,36 @@ public final class MfqmBeeEntity extends Monster {
         super.tick(); setNoGravity(true);
         if (!(level() instanceof ServerLevel server)) return;
         if (stingDelay > 0) --stingDelay;
-        if (getTarget() != null && getTarget().isAlive() && hasLineOfSight(getTarget())) {
-            destination = getTarget().getEyePosition().add(0, -0.3, 0);
-            if (distanceToSqr(getTarget()) < 1.3 && stingDelay == 0) {
-                Vec3 old = getTarget().getDeltaMovement();
-                doHurtTarget(server, getTarget());
-                getTarget().setDeltaMovement(old.scale(0.8));
-                setDeltaMovement(position().subtract(destination).normalize().scale(0.25)); stingDelay = 25;
+        var target=getTarget();
+        if (target!=null && target.isAlive() && distanceToSqr(target)<256 && hasLineOfSight(target)) {
+            destination=target.position();
+            if (distanceToSqr(target)<4 && getBoundingBox().intersects(target.getBoundingBox().inflate(.25))
+                    && stingDelay==0) {
+                Vec3 before=target.getDeltaMovement();
+                if (doHurtTarget(server,target)) {
+                    Vec3 change=target.getDeltaMovement().subtract(before);
+                    target.setDeltaMovement(before.add(change.scale(.25)));
+                    setDeltaMovement(getDeltaMovement().subtract(change.scale(.5)));
+                    target.invulnerableTime/=2;
+                }
+                stingDelay=20;
             }
-        } else if (--flightDelay <= 0 || destination == null || position().distanceToSqr(destination) < 1 || horizontalCollision) {
-            flightDelay = 25 + random.nextInt(25);
-            BlockPos candidate = blockPosition().offset(random.nextInt(9)-4, random.nextInt(7)-3, random.nextInt(9)-4);
-            destination = server.isEmptyBlock(candidate) ? Vec3.atCenterOf(candidate) : position().add(0, 1, 0);
+        } else if (destination==null || position().distanceToSqr(destination)<1 ||
+                position().distanceToSqr(destination)>1800 || horizontalCollision) {
+            destination=position().add(random.nextDouble()*8-4,random.nextDouble()*8-4,random.nextDouble()*8-4);
         }
-        if (destination != null && stingDelay < 20) {
-            Vec3 to = destination.subtract(position()).normalize().scale(isInWater() ? 0.06 : 0.18);
-            if (horizontalCollision) to = to.add(0, 0.1, 0);
-            setDeltaMovement(getDeltaMovement().scale(0.7).add(to.scale(0.3)));
-            setYRot((float)(-Math.atan2(to.x, to.z)*180/Math.PI)); yBodyRot = getYRot();
+        if (--flightDelay<=0) {
+            flightDelay=2+random.nextInt(2);
+            Vec3 path=destination.subtract(position());
+            Vec3 step=path.normalize();
+            for (int n=1;n<path.length();n++) {
+                if (!server.noCollision(this,getBoundingBox().move(step.scale(n)))) {
+                    destination=null;
+                    return;
+                }
+            }
+            setDeltaMovement(getDeltaMovement().add(step.scale(.1)));
+            setYRot((float)(-Math.atan2(step.x,step.z)*180/Math.PI)); yBodyRot=getYRot();
         }
     }
     @Override protected double getDefaultGravity() { return 0; }

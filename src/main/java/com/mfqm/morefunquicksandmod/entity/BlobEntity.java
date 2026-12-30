@@ -44,7 +44,8 @@ import net.minecraft.world.phys.Vec3;
 public final class BlobEntity extends Monster {
     private static final EntityDataAccessor<Float> DEPTH = SynchedEntityData.defineId(BlobEntity.class, EntityDataSerializers.FLOAT);
     private final java.util.List<ItemStack> stolenItems = new java.util.ArrayList<>();
-    private int jumpDelay = 20;
+    private int jumpDelay = 10 + random.nextInt(20);
+    private float targetDepth;
     private int pullDelay;
     private int attackDelay;
     private int splitDelay;
@@ -54,15 +55,16 @@ public final class BlobEntity extends Monster {
     private boolean wasGrounded;
 
     public enum Kind {
-        VORE("sinking_slime", 20, 2, 45, 0.015F, 1F, 5),
-        MUD("mire", 25, 2, 35, 0.015F, 1F, 2),
-        SAND("soft_quicksand", 15, 1, 20, 0.020F, 0.75F, 0),
-        TAR("tar", 30, 3, 55, 0.015F, 1F, 3);
+        VORE("sinking_slime", 20, 2, 45, 0.015F, 1F, 5, 4, 10, .75F),
+        MUD("mire", 25, 2, 35, 0.015F, 1F, 10, 5, 20, .8F),
+        SAND("soft_quicksand", 15, 1, 20, 0.020F, 0.75F, 0, 3, 100, .85F),
+        TAR("tar", 30, 3, 55, 0.015F, 1F, 20, 6, 30, .9F);
         public final String coating;
         public final double health, damage;
-        public final int pullTicks, effect;
-        public final float sink, pulse;
-        Kind(String coating, double health, double damage, int pullTicks, float sink, float pulse, int effect) {
+        public final int pullTicks, effect, divisor, idleDelay;
+        public final float sink, pulse, decay;
+        Kind(String coating, double health, double damage, int pullTicks, float sink, float pulse, int effect, int divisor, int idleDelay, float decay) {
+            this.divisor=divisor; this.idleDelay=idleDelay; this.decay=decay;
             this.coating = coating; this.health = health; this.damage = damage;
             this.pullTicks = pullTicks; this.sink = sink; this.pulse = pulse; this.effect = effect;
         }
@@ -89,95 +91,174 @@ public final class BlobEntity extends Monster {
     @Override public void tick() {
         oldSquish = squish;
         super.tick();
-        squish *= 0.8F;
+        squish *= kind().decay;
         if (onGround() != wasGrounded) squish = onGround() ? -0.5F : 1F;
         wasGrounded = onGround();
         if (!(level() instanceof ServerLevel server)) return;
         if (splitDelay > 0) --splitDelay;
         if (attackDelay > 0) --attackDelay;
         Kind kind = kind();
-        if (kind == Kind.SAND && (isInWater() || server.isRainingAt(blockPosition())) && tickCount % 20 == 0)
-            super.hurtServer(server, damageSources().drown(), 1);
-        LivingEntity victim = getFirstPassenger() instanceof LivingEntity living ? living : null;
-        if (victim != null) {
-            if (victim.level() != level() || !victim.isAlive() || victim.isSpectator() || victim.hasInfiniteMaterials() || isInWater()) { releasePassenger(victim); return; }
-            float depth = swallowDepth() + kind.sink;
-            if (--pullDelay <= 0) {
-                pullDelay = kind.pullTicks + random.nextInt(10); depth += kind.pulse; squish = 1.5F;
-                playSound(SoundEvents.MAGMA_CUBE_JUMP, 0.25F, 0.3F);
+        if (kind == Kind.SAND && (isInWater() || server.isRainingAt(blockPosition())))
+            hurtServer(server, damageSources().drown(), 10);
+        if (!isAlive()) return;
+        if (getFirstPassenger() instanceof LivingEntity victim) {
+            var input=QuicksandPhysics.state(victim);
+            long age=server.getGameTime()-input.inputTick;
+            boolean sneak=victim.isShiftKeyDown() || (input.sneakInput && age>=0 && age<5);
+            if (victim.level()!=server || !victim.isAlive()
+                    || victim.isSpectator() || victim.hasInfiniteMaterials() || sneak) {
+                releasePassenger(victim);
+                return;
             }
-            // Crouching struggles against capture; helpers or attacking the blob give a faster escape.
-            if (victim.isShiftKeyDown()) depth -= 0.06F;
-            setDepth(depth);
-            if (swallowDepth() <= 0) { releasePassenger(victim); return; }
-            if (kind != Kind.SAND && tickCount % 20 == 0) {
-                victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 100, kind.effect, false, false));
-                victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, kind.effect, false, false));
-                if (kind == Kind.MUD || kind == Kind.TAR) victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100, kind == Kind.TAR ? 3 : 0, false, false));
+            applyCaptureEffects(victim,kind);
+            if (swallowDepth()<12.5F) {
+                targetDepth+=kind.sink;
+                // Legacy pullTime starts at zero and tests before decrement.
+                if (pullDelay--<=0) {
+                    pullDelay=kind.pullTicks+random.nextInt(10);
+                    targetDepth+=kind.pulse;
+                    squish=1.5F;
+                    playSound(SoundEvents.MAGMA_CUBE_JUMP,.25F,.25F+(random.nextFloat()-random.nextFloat())*.4F);
+                }
+            } else if (server.getGameTime()%(kind==Kind.TAR ? 2 : 4)==0 && random.nextInt(5)==0) {
+                damageCaptive(server,victim);
             }
-            if (kind != Kind.SAND) QuicksandPhysics.coat(victim, kind.coating, Mth.clamp((int)(depth * 0.8F), 1, 10), kind == Kind.VORE ? 500 : 1000);
-            if (depth >= 12.5F && tickCount % (kind == Kind.TAR ? 2 : 4) == 0 && random.nextInt(5) == 0)
-                victim.hurtServer(server, kind == Kind.SAND ? damageSources().inWall() : damageSources().drown(),
-                        (float)(victim.getMaxHealth() * 0.1 * ModConfig.SERVER.damageMultiplier.get()));
-            setDeltaMovement(getDeltaMovement().multiply(0.2, 1, 0.2));
+            approachDepth();
+            if (kind!=Kind.SAND) QuicksandPhysics.coat(victim,kind.coating,
+                    Mth.clamp((int)(swallowDepth()*.8F),1,10),kind==Kind.VORE ? 500 : 1000);
+            setDeltaMovement(getDeltaMovement().multiply(.2,1,.2));
         } else {
-            setDepth(swallowDepth() - 0.5F);
+            targetDepth=Math.max(0,targetDepth-.5F);
+            approachDepth();
             LivingEntity target = getTarget();
-            if (onGround() && --jumpDelay <= 0) {
-                jumpDelay = (target == null ? 40 : 12) + random.nextInt(10);
+            if (onGround() && jumpDelay--<=0) {
+                jumpDelay=kind.idleDelay+random.nextInt(kind==Kind.SAND ? 40 : 20);
+                if (target!=null) jumpDelay/=kind==Kind.SAND ? 10 : 3;
                 Vec3 direction = target == null ? new Vec3(random.nextDouble()-0.5, 0, random.nextDouble()-0.5) : target.position().subtract(position());
                 direction = new Vec3(direction.x, 0, direction.z).normalize();
                 setDeltaMovement(direction.scale(0.24).add(0, 0.42, 0));
                 if (target != null) getLookControl().setLookAt(target, 30, 30);
                 playSound(SoundEvents.SLIME_JUMP, 0.5F, 0.7F);
             }
-            if (target instanceof Player player && !player.hasInfiniteMaterials() && !player.isPassenger()
-                    && attackDelay == 0 && getBoundingBox().inflate(0.15).intersects(player.getBoundingBox()) && hasLineOfSight(player)) {
-                attackDelay = 20;
-                if (doHurtTarget(server, player)) {
-                    float normalizedHealth = player.getHealth() / Math.max(1, player.getMaxHealth() / 20);
-                    if (!isInWater() && random.nextInt(Math.max(1, (int)(normalizedHealth / 4))) == 0 && player.startRiding(this, true, true)) {
-                        setDepth(0.5F); pullDelay = kind.pullTicks;
-                    }
-                }
-            }
+            if (target instanceof Player player && attackDelay==0 && isEffectiveAi()
+                    && getBoundingBox().inflate(.15).intersects(player.getBoundingBox())) tryCapture(server,player);
         }
     }
+
+    float targetDepth() { return targetDepth; }
+    int pullDelay() { return pullDelay; }
+    private void approachDepth() {
+        float gap=targetDepth-swallowDepth();
+        if (Math.abs(gap)>.1F) setDepth(swallowDepth()+gap*.1F);
+        else if (targetDepth==0) setDepth(0);
+    }
+
+    void tryCapture(ServerLevel server,Player player) {
+        Kind kind=kind();
+        if (isVehicle() || !player.isAlive() || player.hasInfiniteMaterials() || player.isSpectator()
+                || player.isPassenger() || !hasLineOfSight(player)
+                || distanceToSqr(player)>=(kind==Kind.TAR ? 6.75 : 6)) return;
+        float scale=Math.max(1,player.getMaxHealth()/20);
+        boolean vulnerable=player.getHealth()<(kind==Kind.VORE ? 8 : 10)*scale;
+        if (!vulnerable && !doHurtTarget(server,player)) return;
+        if (vulnerable && random.nextInt(10)==0) doHurtTarget(server,player);
+        if (!player.isAlive()) return;
+        int bound=Math.max(1,(int)(player.getHealth()/scale/kind.divisor));
+        if (!player.isShiftKeyDown() && !isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && random.nextInt(bound)==0
+                && player.startRiding(this,true,true)) {
+            targetDepth=random.nextInt(kind==Kind.VORE ? 10 : 5)==0 ? (kind==Kind.TAR ? 3 : 2) : 0;
+            setDepth(0);
+            pullDelay=0;
+        }
+        if (kind==Kind.MUD) slow(player,100,0);
+        if (kind==Kind.TAR) { slow(player,50,5); weaken(player,100,2); }
+        if (kind!=Kind.SAND) QuicksandPhysics.coat(player,kind.coating,1,kind==Kind.VORE ? 500 : 1000);
+    }
+
+    private static void slow(LivingEntity victim,int duration,int amplifier) {
+        victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,duration,amplifier,false,false));
+    }
+    private static void weaken(LivingEntity victim,int duration,int amplifier) {
+        victim.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE,duration,amplifier,false,false));
+        victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,duration,amplifier,false,false));
+    }
+    private static void applyCaptureEffects(LivingEntity victim,Kind kind) {
+        if (kind==Kind.SAND) return;
+        weaken(victim,100,kind.effect);
+        if (kind==Kind.MUD) slow(victim,100,0);
+        if (kind==Kind.TAR) {
+            // Vanilla keeps the longer, weaker effect behind the strong one.
+            weaken(victim,200,3);
+            slow(victim,200,3);
+        }
+    }
+
+    void damageCaptive(ServerLevel server,LivingEntity victim) {
+        float hp=victim.getHealth();
+        float amount=(float)(victim.getMaxHealth()*.1*ModConfig.SERVER.damageMultiplier.get());
+        if (kind()==Kind.SAND) {
+            victim.hurtServer(server,damageSources().inWall(),amount);
+            if (victim.getHealth()<=hp) victim.hurtServer(server,damageSources().generic(),amount);
+        } else victim.hurtServer(server,damageSources().drown(),amount);
+    }
+    @Override public boolean shouldRiderSit() { return false; }
     @Override protected void positionRider(Entity passenger, Entity.MoveFunction move) {
-        move.accept(passenger, getX(), getY() + getBbHeight() * 0.75 - Math.min(1.56, swallowDepth() * 0.125), getZ());
+        move.accept(passenger, getX(), getY() + getBbHeight() * 0.75 - Math.min(1.5625, swallowDepth() * 0.125), getZ());
     }
     @Override protected boolean canAddPassenger(Entity passenger) { return getPassengers().isEmpty() && passenger instanceof Player; }
     public boolean preventsDismount() { return isAlive() && !releasing && swallowDepth() > 0.05F; }
     public void rescuePassenger(Entity victim, double strength) {
         if (victim.getVehicle() != this) return;
-        setDepth(swallowDepth() - (float)Math.max(0.05, strength * 8));
+        float pull=(float)Math.max(.05,strength*8);
+        targetDepth=Math.max(0,targetDepth-pull);
+        setDepth(swallowDepth()-pull);
         if (swallowDepth() <= 0) releasePassenger(victim);
     }
     public void releasePassenger(Entity victim) {
         releasing = true;
         try { victim.stopRiding(); } finally { releasing = false; }
+        targetDepth=0;
+        pullDelay=0;
+        attackDelay=20;
         setDepth(0);
         victim.setDeltaMovement(victim.getDeltaMovement().add(0, 0.25, 0));
         victim.hurtMarked = true;
     }
+    private static boolean protectedWeapon(ServerLevel server, Player player) {
+        var registry=server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        for (var key : java.util.List.of(net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK,
+                net.minecraft.world.item.enchantment.Enchantments.SHARPNESS))
+            if (player.getMainHandItem().getEnchantmentLevel(registry.getOrThrow(key))>0) return true;
+        return false;
+    }
+
     @Override public boolean hurtServer(ServerLevel server, DamageSource source, float damage) {
         Kind kind = kind();
         Player theftTarget = null;
         ItemStack theftStack = ItemStack.EMPTY;
         ItemStack theftSnapshot = ItemStack.EMPTY;
-        if (kind == Kind.TAR && source.is(DamageTypeTags.IS_FIRE)) { damage *= 2; igniteForSeconds(5); }
+        if (kind == Kind.TAR && source.is(DamageTypeTags.IS_FIRE)) { damage *= 2; igniteForSeconds(10); }
         if ((kind == Kind.MUD || kind == Kind.TAR) && server.getDifficulty() == Difficulty.HARD
                 && source.getEntity() instanceof Player player && source.getDirectEntity() == player
-                && !player.hasInfiniteMaterials() && damage < 3F * getMaxHealth()/25F && damage < getHealth()
+                && !player.hasInfiniteMaterials() && !protectedWeapon(server,player) && damage < 3F * Math.max(1,getMaxHealth()/(float)kind.health) && damage < getHealth()
                 && stolenItems.size() < 5 && (player.getMainHandItem().is(ItemTags.MELEE_WEAPON_ENCHANTABLE) || player.getMainHandItem().is(ItemTags.MINING_ENCHANTABLE))) {
             theftTarget = player; theftStack = player.getMainHandItem(); theftSnapshot = theftStack.copy();
         }
-        if (kind == Kind.SAND && !source.is(DamageTypeTags.IS_DROWNING)) {
-            damage *= 0.2F;
-            if (splitDelay == 0 && source.getDirectEntity() instanceof Player && random.nextInt(5) == 0 && getHealth() > damage) {
-                splitDelay = 200;
+        if (kind == Kind.SAND) {
+            damage=Math.max(damage*.2F,1);
+            if (source.is(DamageTypeTags.IS_FIRE)) damage*=.5F;
+            if (!isVehicle() && splitDelay == 0 && source.getDirectEntity() instanceof Player attacker
+                    && attacker.isAlive() && attacker.moveDist>0 && random.nextInt(5)==0 && getHealth()>damage) {
                 BlobEntity split = ModEntities.SAND_BLOB.get().create(server, EntitySpawnReason.TRIGGERED);
-                if (split != null) { split.setPos(getX()+0.8, getY(), getZ()); split.splitDelay = 200; server.addFreshEntity(split); setHealth(getMaxHealth()); }
+                if (split!=null) split.setPos(position());
+                if (split!=null && server.addFreshEntity(split)) {
+                    splitDelay=split.splitDelay=200;
+                    setHealth(getMaxHealth());
+                    var impulse=new Vec3(random.nextDouble()*.5-.25,random.nextDouble()*.25+.25,random.nextDouble()*.5-.25);
+                    setDeltaMovement(impulse); split.setDeltaMovement(impulse.multiply(-1,1,-1));
+                    squish=split.squish=2;
+                    return true;
+                }
             }
         }
         boolean result = super.hurtServer(server, source, damage);
@@ -186,13 +267,31 @@ public final class BlobEntity extends Monster {
         if (result && isAlive() && theftTarget != null && stolenItems.size() < 5
                 && theftTarget.getMainHandItem() == theftStack && ItemStack.matches(theftStack, theftSnapshot)) {
             stolenItems.add(theftSnapshot); theftTarget.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-            setPersistenceRequired(); theftTarget.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 1));
+            setPersistenceRequired();
+            if (kind==Kind.TAR) { slow(theftTarget,100,5); weaken(theftTarget,100,10); }
+            else slow(theftTarget,100,0);
             playSound(SoundEvents.SLIME_ATTACK, 0.5F, 0.6F);
         }
-        if (result && !getPassengers().isEmpty()) {
-            setDepth(swallowDepth() - damage * 0.45F);
-            if (!isAlive() || swallowDepth() <= 0) for (Entity passenger : java.util.List.copyOf(getPassengers())) releasePassenger(passenger);
+        if (result && isAlive() && (kind==Kind.MUD || kind==Kind.TAR) && server.getDifficulty()==Difficulty.HARD
+                && source.getDirectEntity() instanceof Player attacker && !attacker.hasInfiniteMaterials()
+                && !protectedWeapon(server,attacker)
+                && (theftTarget==attacker || attacker.getMainHandItem().is(ItemTags.MELEE_WEAPON_ENCHANTABLE)
+                    || attacker.getMainHandItem().is(ItemTags.MINING_ENCHANTABLE))) {
+            for (var effect : java.util.List.of(MobEffects.MINING_FATIGUE,MobEffects.WEAKNESS)) {
+                var old=attacker.getEffect(effect);
+                int amp=old==null ? -1 : old.getAmplifier();
+                attacker.addEffect(new MobEffectInstance(effect,100+Math.max(0,amp*20),
+                        Math.min(amp+(kind==Kind.TAR ? 4 : 1),kind==Kind.TAR ? 10 : 5),false,false));
+            }
         }
+        if (result && kind==Kind.TAR && source.getDirectEntity() instanceof Player attacker
+                && !attacker.hasInfiniteMaterials() && theftTarget==null
+                && !attacker.getMainHandItem().is(ItemTags.MELEE_WEAPON_ENCHANTABLE)
+                && !attacker.getMainHandItem().is(ItemTags.MINING_ENCHANTABLE)) {
+            slow(attacker,200,5); weaken(attacker,200,10);
+        }
+        if (result && !isAlive())
+            for (Entity passenger : java.util.List.copyOf(getPassengers())) releasePassenger(passenger);
         return result;
     }
     @Override protected void dropCustomDeathLoot(ServerLevel server, DamageSource source, boolean recentlyHit) {
@@ -230,11 +329,14 @@ public final class BlobEntity extends Monster {
     @Override protected SoundEvent getHurtSound(DamageSource source) { return SoundEvents.SLIME_HURT; }
     @Override protected SoundEvent getDeathSound() { return SoundEvents.SLIME_DEATH; }
     @Override protected void addAdditionalSaveData(ValueOutput output) {
-        super.addAdditionalSaveData(output); output.putFloat("SwallowDepth", swallowDepth()); output.putInt("SplitCooldown", splitDelay);
+        super.addAdditionalSaveData(output); output.putFloat("SwallowDepth", swallowDepth());
+        output.putFloat("CaptureTarget",targetDepth); output.putInt("PullDelay",pullDelay); output.putInt("SplitCooldown", splitDelay);
         var list = output.list("StolenItems", ItemStack.CODEC); stolenItems.forEach(list::add);
     }
     @Override protected void readAdditionalSaveData(ValueInput input) {
-        super.readAdditionalSaveData(input); setDepth(input.getFloatOr("SwallowDepth", 0)); splitDelay = Math.max(0, input.getIntOr("SplitCooldown", 0));
+        super.readAdditionalSaveData(input); setDepth(input.getFloatOr("SwallowDepth", 0));
+        targetDepth=Mth.clamp(input.getFloatOr("CaptureTarget",swallowDepth()),0,16);
+        pullDelay=Mth.clamp(input.getIntOr("PullDelay",0),0,64); splitDelay = Math.max(0, input.getIntOr("SplitCooldown", 0));
         stolenItems.clear(); for (ItemStack stack : input.listOrEmpty("StolenItems", ItemStack.CODEC)) if (stolenItems.size() < 5 && !stack.isEmpty()) stolenItems.add(stack);
         if (!stolenItems.isEmpty()) setPersistenceRequired();
     }

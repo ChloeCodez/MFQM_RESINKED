@@ -43,18 +43,21 @@ public final class SinkingMotion {
         if (sneaking && !jumping) sink *= 0.6;
         if (wadingBoots && depth < material.bootLimit) sink -= 0.035;
         if (lifeJacket && !sneaking && material.acceptsBuoyancy) sink -= 0.026;
+        if (resistance!=null && jumping) sink += .025 * (1 + Math.min(.75,Math.max(0,referenceHeight-depth)));
+        return withResistance(material,resistance,referenceHeight,depth,sneaking && !jumping,Math.clamp(sink,-.045,.12));
+    }
+
+    // Shared horizontal law. The classic solver supplies its own vertical displacement.
+    static Result withResistance(Profile material, LegacyResistance.Profile resistance,
+                                 double referenceHeight, double depth, boolean crouching, double sink) {
         double horizontal = material.shallowMobility / (1 + depth * depth * 1.6);
         double retention = material.momentumRetention;
         if (resistance != null) {
-            // The legacy curve is an additional depth limit, not permission for
-            // shallow tar/honey to regain ordinary walking acceleration.
             horizontal = Math.min(horizontal, resistance.mobility(depth, referenceHeight));
             retention = resistance.momentumRetention();
-            // Old suction grew as a body rose above the surface; holding jump cannot bypass it.
-            if (jumping) sink += .025 * (1 + Math.min(.75, Math.max(0, referenceHeight - depth)));
         }
-        if (sneaking && !jumping) horizontal *= 1.2;
-        return new Result(Math.clamp(sink, -0.045, 0.12), Math.clamp(horizontal, 0.005, 1), retention);
+        if (crouching) horizontal *= 1.2;
+        return new Result(sink, Math.clamp(horizontal, 0.005, 1), retention);
     }
 
     public static int nextAir(int air, boolean eyeImmersion) {

@@ -44,7 +44,7 @@ public final class BootsPortChecks {
             var boots = new ItemStack(Items.DIAMOND_BOOTS);
             boots.setDamageValue(73);
             boots.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), 3);
-            boots.set(DataComponents.CUSTOM_NAME, Component.literal("保留组件的靴子"));
+            boots.set(DataComponents.CUSTOM_NAME, Component.literal("Boots with preserved components"));
             player.setItemSlot(EquipmentSlot.FEET, boots.copy());
             level.setBlock(origin, Blocks.AIR.defaultBlockState(), 2);
             require(!StuckBootsEntity.tryLeaveBehind(player, origin) && ItemStack.matches(player.getItemBySlot(EquipmentSlot.FEET), boots), "dry ground cannot steal footwear");

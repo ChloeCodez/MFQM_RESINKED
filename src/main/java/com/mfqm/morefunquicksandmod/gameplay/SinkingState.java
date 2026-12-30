@@ -19,6 +19,7 @@ public final class SinkingState implements ValueIOSerializable {
     public long lastTick = Long.MIN_VALUE;
     /** Transient identity: positions and action clocks must never cross a world boundary. */
     public net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> physicsDimension;
+    final ClassicMotion.Input classic = new ClassicMotion.Input();
     public double cachedLoad;
     public float previousYaw;
     public double previousY;

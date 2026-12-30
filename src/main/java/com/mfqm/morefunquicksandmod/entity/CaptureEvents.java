@@ -8,7 +8,8 @@ import net.neoforged.neoforge.event.entity.EntityMountEvent;
 @EventBusSubscriber(modid = MFQM.MOD_ID)
 public final class CaptureEvents {
     @SubscribeEvent public static void mounting(EntityMountEvent event) {
-        if (event.isDismounting() && event.getEntityMounting().isAlive() && !event.getEntityMounting().isSpectator()
+        // The passenger packet can arrive before the depth reset. Always accept it on the client.
+        if (!event.getEntityMounting().level().isClientSide() && event.isDismounting() && event.getEntityMounting().isAlive() && !event.getEntityMounting().isSpectator()
                 && event.getEntityBeingMounted() instanceof BlobEntity blob && blob.preventsDismount()) event.setCanceled(true);
     }
     private CaptureEvents() {}
