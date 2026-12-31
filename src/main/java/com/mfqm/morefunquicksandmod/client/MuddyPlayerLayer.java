@@ -20,7 +20,8 @@ public final class MuddyPlayerLayer extends RenderLayer<AvatarRenderState,Player
     static long firstPersonBodies(){return firstPersonBodies;}
     static long hiddenHeads(){return hiddenHeads;}
     public static final ContextKey<Coating> COATING = new ContextKey<>(Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"coating"));
-    public record Coating(int level,int ticks,String material,int glueColor) {
+    public record Coating(int level,int ticks,String material,int glueColor,EyeMask eyes) {
+        public Coating(int level,int ticks,String material,int glueColor){this(level,ticks,material,glueColor,EyeMask.NONE);}
         public Coating(int level,int ticks,String material){this(level,ticks,material,0);}
         public static Coating snapshot(SinkingState state){return new Coating(state.coatingLevel,state.coatingTicks,state.coatingType,state.glueColor);}
         public boolean glue(){return GlueColors.isGlueId(material) || material.equals("sticky_board");}

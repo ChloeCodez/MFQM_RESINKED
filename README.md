@@ -65,6 +65,7 @@ FirstPersonModel uses the current frame's foot positions. 3D Skin Layers uses th
 
 The in-game mod list uses the embedded 256 x 256 icon with `logoBlur=false`. Launchers such as PCL2 may show a default icon until they match a Modrinth or CurseForge listing.
 
+- **Eye pixels.** Press **K** (rebindable) to edit your skin. Drag over the left grid to mark pixels and right-drag to erase. Switch between Base and Outer to mark each independently. The right grid shades unprotected pixels. Choose Done to save locally per skin in `config/mfqm-eyes.properties`. Coatings can cover the eyes while submerged and clear from marked pixels when the eyes emerge. Other clients do not receive your selection. FGM is optional.
 - **Struggle.** Move or make short jumps. The dedicated key is off by default to preserve vanilla hand swapping. Enable it in client controls to use **F** or rebind it.
 - **Blob escape.** Hold **Sneak** (Left Shift by default) to work your way out. Blobs keep pulling you in and applying their usual effects while you struggle. Start early and keep holding through each pull. You escape when capture depth reaches zero.
 - **Rescue rope.** Hold the rope and right-click to attach. Hold right-click to reel in or sneak and right-click to pay out. **R** reels in and **X** releases. Both require the rope in hand and can be rebound.

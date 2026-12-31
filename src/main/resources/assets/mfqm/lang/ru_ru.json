@@ -950,5 +950,14 @@
   "block.mfqm.red_glue": "Красный клей",
   "fluid.mfqm.red_glue": "Красный клей",
   "block.mfqm.black_glue": "Чёрный клей",
-  "fluid.mfqm.black_glue": "Чёрный клей"
+  "fluid.mfqm.black_glue": "Чёрный клей",
+  "key.mfqm.eyes": "Настроить область глаз",
+  "mfqm.eyes.title": "Область глаз",
+  "mfqm.eyes.base": "Слой: Основной",
+  "mfqm.eyes.outer": "Слой: Внешний",
+  "mfqm.eyes.both": "Вид: Оба слоя",
+  "mfqm.eyes.solo": "Вид: Один слой",
+  "mfqm.eyes.clear": "Очистить слой",
+  "mfqm.eyes.hint": "ЛКМ — выделить, ПКМ — стереть",
+  "mfqm.eyes.error": "Не удалось сохранить"
 }

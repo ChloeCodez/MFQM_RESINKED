@@ -950,5 +950,14 @@
   "block.mfqm.red_glue": "红色胶水",
   "fluid.mfqm.red_glue": "红色胶水",
   "block.mfqm.black_glue": "黑色胶水",
-  "fluid.mfqm.black_glue": "黑色胶水"
+  "fluid.mfqm.black_glue": "黑色胶水",
+  "key.mfqm.eyes": "编辑眼部覆盖像素",
+  "mfqm.eyes.title": "眼部覆盖像素",
+  "mfqm.eyes.base": "编辑：基础层",
+  "mfqm.eyes.outer": "编辑：外层",
+  "mfqm.eyes.both": "预览：双层",
+  "mfqm.eyes.solo": "预览：当前层",
+  "mfqm.eyes.clear": "清空当前层",
+  "mfqm.eyes.hint": "拖动选择，右键擦除",
+  "mfqm.eyes.error": "无法保存选择"
 }

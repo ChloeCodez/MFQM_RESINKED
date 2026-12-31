@@ -97,6 +97,7 @@ public final class ClientPortChecks {
                 require(!shaper.getParticleIcon(state).contents().name().equals(MissingTextureAtlasSprite.getLocation()), "state texture " + state);
             }
             verifyLegacyFaces(game);
+            GlueCoatingRenderer.checkEyeMasks();
             LegacyTextureChecks.verify(game);
             for (var fluid : ModFluids.entries().values()) {
                 var extension = IClientFluidTypeExtensions.of(fluid.type().get());
@@ -302,7 +303,7 @@ public final class ClientPortChecks {
     private static void captureSurfaces(Minecraft game) {
         if (requestedScreenshot || game.player == null) return;
         game.player.getInventory().setSelectedSlot(surfaceView / 2);
-        game.options.hideGui = surfaceView >= 5;
+        game.options.hideGui = surfaceView >= 5 && surfaceView != 12;
         game.options.setCameraType(surfaceView >= 5 || surfaceView % 2 == 0 ? net.minecraft.client.CameraType.FIRST_PERSON
                 : net.minecraft.client.CameraType.THIRD_PERSON_BACK);
         if (++previewTicks < (surfaceView == 0 ? 80 : 22)) return;
@@ -366,6 +367,12 @@ public final class ClientPortChecks {
                         int view = surfaceView - 9;
                         server.execute(() -> LegacyTextureChecks.preview(server.getPlayerList().getPlayer(id),view));
                     } else if (surfaceView == 12) {
+                        var editor = new EyeScreen(game.player.getSkin().body().texturePath());
+                        game.setScreen(editor);
+                        editor.checkSelection();
+                    } else if (surfaceView == 13) {
+                        game.setScreen(null);
+                        game.options.hideGui = true;
                         surfaceView = -1;
                         prepareTextureScene(game);
                     }

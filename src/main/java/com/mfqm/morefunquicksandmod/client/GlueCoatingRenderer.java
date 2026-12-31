@@ -20,7 +20,7 @@ import java.util.Set;
 
 /** Cached pixel surfaces, submitted with immutable geometry and a snapshot of each native part's pose. */
 public final class GlueCoatingRenderer {
-    private record Key(Identifier texture,String part,boolean slim,float padding,float thickness){}
+    private record Key(Identifier texture,String part,boolean slim,float padding,float thickness,long eyes){}
     private record Geometry(ModelPart.Cube cube,CoatingVoxels.Mesh mesh,java.util.List<CoatingVoxels.Quad> worldQuads){}
     private static final Map<Key,Geometry> CACHE=new LinkedHashMap<>(32,.75F,true);
     private static final Set<Identifier> FAILED=new java.util.HashSet<>();
@@ -65,8 +65,9 @@ public final class GlueCoatingRenderer {
         // Never inflate a whole body part to the largest clothing voxel radius.
         float padding=.012F;
         boolean volume=ModConfig.CLIENT.glueCoating3d.get() && detailed && thickness>0;
-        var geometry=geometry(coat.texture(),name,slim,padding,Math.max(.0625F,thickness));if(geometry==null)return;
-        if(geometry.mesh().pixels()==0)return;
+        var eyes = name.equals("head") ? coat.eyes() : EyeMask.NONE;
+        var geometry=geometry(coat.texture(),name,slim,padding,Math.max(.0625F,thickness),eyes.base());if(geometry==null)return;
+        if(geometry.mesh().pixels()==0 && eyes.base()==0)return;
         pose.pushPose();part.translateAndRotate(pose);
         int tint=coat.color();
         if(volume) {
@@ -79,7 +80,7 @@ public final class GlueCoatingRenderer {
             });
         } else {
             flatSubmissions++;
-            var texture=FlatCoatingTextures.texture(coat.texture(),opacity*(tint>>>24)/255.);
+            var texture=FlatCoatingTextures.texture(coat.texture(),opacity*(tint>>>24)/255.,eyes.base());
             if(texture!=null) {
                 var cube=geometry.cube();int opaque=tint|0xff000000;
                 collector.order(1).submitCustomGeometry(pose,RenderTypes.entityTranslucent(texture),
@@ -93,14 +94,15 @@ public final class GlueCoatingRenderer {
             double oy=switch(name){case "head"->0;case "left_arm","left_leg"->48;default->32;};
             double lu=name.endsWith("arm")?40:name.equals("body")?16:0,lv=name.equals("head")?0:16;
             if(surface.flat() && !volume && !surface.faces().isEmpty()) {
-                var texture=FlatCoatingTextures.outerTexture(coat.texture(),skin,name,opacity*(tint>>>24)/255.,
-                        (x,y)->mask.sample(x+.5-ox+lu,y+.5-oy+lv));
+                var texture=FlatCoatingTextures.outerTexture(coat.texture(),skin,name+"_"+Long.toHexString(eyes.outer()),opacity*(tint>>>24)/255.,
+                        (x,y)->EyeMask.clear(eyes.outer(),x-ox+lu,y-oy+lv)?0:mask.sample(x+.5-ox+lu,y+.5-oy+lv));
                 if(texture!=null)collector.order(1).submitCustomGeometry(pose,RenderTypes.entityTranslucent(texture),(matrix,vertices)->{
                     for(var face:surface.faces())TranslucentGeometry.texturedQuad(vertices,matrix,SkinSurfaceContact.lift(face.quad(),.012/16.),face.uv(),tint,light);
                 });
             } else {
             var quads=new ArrayList<CoatingVoxels.Quad>();
             for(var face:surface.faces()) {
+                if (EyeMask.clear(eyes.outer(),face.u()*64-ox+lu,face.v()*64-oy+lv)) continue;
                 int color=mask.sample(face.u()*64-ox+lu,face.v()*64-oy+lv);
                 if((color>>>24)<32)continue;
                 var q=face.quad();double relief=(.012+(volume?.006*thickness:0))/16.;
@@ -125,7 +127,10 @@ public final class GlueCoatingRenderer {
         return geometry==null?new CoatingVoxels.Mesh(java.util.List.of(),0):geometry.mesh();
     }
     private static Geometry geometry(Identifier texture,String part,boolean slim,float padding,float thickness) {
-        var key=new Key(texture,part,slim,padding,thickness);var existing=CACHE.get(key);if(existing!=null)return existing;
+        return geometry(texture,part,slim,padding,thickness,0);
+    }
+    private static Geometry geometry(Identifier texture,String part,boolean slim,float padding,float thickness,long eyes) {
+        var key=new Key(texture,part,slim,padding,thickness,eyes);var existing=CACHE.get(key);if(existing!=null)return existing;
         if(FAILED.contains(texture))return null;
         try(var stream=Minecraft.getInstance().getResourceManager().getResourceOrThrow(texture).open();var image=NativeImage.read(stream)) {
             if(image.getWidth()<64 || image.getHeight()<32)throw new IOException("Coating UV image is too small");
@@ -146,7 +151,7 @@ public final class GlueCoatingRenderer {
             }
             // Average a complete native UV pixel, keeping the 128x64 refreshed mask
             // faithful to its original 64x32 coverage rather than sampling one corner.
-            var mesh=CoatingVoxels.build(faces,(u,v)->sample(image,u,v),thickness);
+            var mesh=CoatingVoxels.build(faces,(u,v)->EyeMask.clear(eyes,u,v)?0:sample(image,u,v),thickness);
             var result=new Geometry(cube,mesh,mesh.quads().stream().map(TranslucentGeometry::modelPixels).toList());CACHE.put(key,result);
             if(CACHE.size()>96)CACHE.remove(CACHE.keySet().iterator().next());
             return result;
@@ -155,6 +160,28 @@ public final class GlueCoatingRenderer {
             return null;
         }
     }
+    static void checkEyeMasks() {
+        int removed = 0;
+        for (String material : java.util.List.of("mud","tar","honey","sticky_board","sinking_slime")) {
+            var source = new MuddyPlayerLayer.Coating(10,200,material).texture();
+            var normal = geometry(source,"head",false,.012F,1,0);
+            var clear = geometry(source,"head",false,.012F,1,-1L);
+            int difference = normal.mesh().pixels() - clear.mesh().pixels();
+            if (difference < 0 || difference > 64) throw new AssertionError(material);
+            removed += difference;
+            var textures = Minecraft.getInstance().getTextureManager();
+            var plain = (net.minecraft.client.renderer.texture.DynamicTexture)textures.getTexture(FlatCoatingTextures.texture(source,1));
+            var masked = (net.minecraft.client.renderer.texture.DynamicTexture)textures.getTexture(FlatCoatingTextures.texture(source,1,-1L));
+            var image = plain.getPixels();
+            for (int y=0;y<image.getHeight();y++) for (int x=0;x<image.getWidth();x++) {
+                boolean face = x>=image.getWidth()/8 && x<image.getWidth()/4 && y>=image.getHeight()/4 && y<image.getHeight()/2;
+                if (masked.getPixels().getPixel(x,y)!=(face?0:image.getPixel(x,y))) throw new AssertionError(material);
+            }
+        }
+        if (removed==0) throw new AssertionError("No coating removed");
+        MFQM.LOGGER.info("MFQM_EYES_CHECKED {} detailed pixels across five flat and detailed masks",removed);
+    }
+
     private static int sample(NativeImage image,double u,double v) {
         int x0=(int)Math.floor((u-.5)*image.getWidth()/64.),y0=(int)Math.floor((v-.5)*image.getHeight()/32.);
         int x1=(int)Math.ceil((u+.5)*image.getWidth()/64.),y1=(int)Math.ceil((v+.5)*image.getHeight()/32.);

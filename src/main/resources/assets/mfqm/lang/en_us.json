@@ -950,5 +950,14 @@
   "block.mfqm.red_glue": "Red Glue",
   "fluid.mfqm.red_glue": "Red Glue",
   "block.mfqm.black_glue": "Black Glue",
-  "fluid.mfqm.black_glue": "Black Glue"
+  "fluid.mfqm.black_glue": "Black Glue",
+  "key.mfqm.eyes": "Edit coating eye pixels",
+  "mfqm.eyes.title": "Coating eye pixels",
+  "mfqm.eyes.base": "Edit: Base",
+  "mfqm.eyes.outer": "Edit: Outer",
+  "mfqm.eyes.both": "Preview: Both",
+  "mfqm.eyes.solo": "Preview: Layer",
+  "mfqm.eyes.clear": "Clear layer",
+  "mfqm.eyes.hint": "Drag to select  •  Right-click to erase",
+  "mfqm.eyes.error": "Could not save selection"
 }

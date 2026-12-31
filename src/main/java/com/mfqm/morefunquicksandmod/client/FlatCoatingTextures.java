@@ -31,17 +31,24 @@ final class FlatCoatingTextures {
     }
     static void clear(){for(var entry:CACHE.values())Minecraft.getInstance().getTextureManager().release(entry.texture);CACHE.clear();}
     static Identifier texture(Identifier source,double opacity) {
+        return texture(source,opacity,0);
+    }
+    static Identifier texture(Identifier source,double opacity,long eyes) {
         int intensity=(int)Math.round(Math.clamp(opacity,0,8)*128);
-        var key=new Key(source,intensity,null,"");var old=CACHE.get(key);
+        var key=new Key(source,intensity,null,Long.toHexString(eyes));var old=CACHE.get(key);
         if(old!=null){old.used=frame;return old.texture;}
         try(var stream=Minecraft.getInstance().getResourceManager().getResourceOrThrow(source).open()) {
             var image=NativeImage.read(stream);double factor=intensity/128.;
             for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++) {
+                if (EyeMask.clear(eyes,(x+.5)*64/image.getWidth(),(y+.5)*32/image.getHeight())) {
+                    image.setPixel(x,y,0);
+                    continue;
+                }
                 int pixel=image.getPixel(x,y),alpha=(int)Math.clamp(Math.round((pixel>>>24)*factor),0,255);
                 image.setPixel(x,y,pixel&0xffffff|alpha<<24);
             }
             // RenderTypes memoizes by Identifier permanently: reuse an ID after eviction/reload.
-            var id=Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"runtime/flat_coating/"+source.getNamespace()+"/"+source.getPath()+"/"+intensity);
+            var id=Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"runtime/flat_coating/"+source.getNamespace()+"/"+source.getPath()+"/"+key.part()+"/"+intensity);
             try{Minecraft.getInstance().getTextureManager().register(id,new DynamicTexture(()->"MFQM flat coating alpha",image));}
             catch(RuntimeException error){image.close();throw error;}
             CACHE.put(key,new Entry(id));return id;

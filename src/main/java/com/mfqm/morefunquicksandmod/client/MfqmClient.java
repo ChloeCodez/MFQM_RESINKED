@@ -41,6 +41,7 @@ public final class MfqmClient {
     public static final ModelLayerLocation BLOB_MODEL=new ModelLayerLocation(id("blob"),"main");
     public static final ModelLayerLocation BEE_MODEL=new ModelLayerLocation(id("bee"),"main");
     private static final KeyMapping.Category CONTROLS=new KeyMapping.Category(id("controls"));
+    private static final KeyMapping EYES=new KeyMapping("key.mfqm.eyes",org.lwjgl.glfw.GLFW.GLFW_KEY_K,CONTROLS);
     private static final KeyMapping REEL=new KeyMapping("key.mfqm.reel_in",org.lwjgl.glfw.GLFW.GLFW_KEY_R,CONTROLS);
     private static final KeyMapping STRUGGLE=new KeyMapping("key.mfqm.struggle",org.lwjgl.glfw.GLFW.GLFW_KEY_F,CONTROLS);
     private static final KeyMapping RELEASE=new KeyMapping("key.mfqm.release",org.lwjgl.glfw.GLFW.GLFW_KEY_X,CONTROLS);
@@ -60,7 +61,7 @@ public final class MfqmClient {
             }
         };
     }
-    @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.registerCategory(CONTROLS);event.register(REEL);event.register(STRUGGLE);event.register(RELEASE);}
+    @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.registerCategory(CONTROLS);event.register(EYES);event.register(REEL);event.register(STRUGGLE);event.register(RELEASE);}
     @SubscribeEvent public static void models(EntityRenderersEvent.RegisterLayerDefinitions event){
         event.registerLayerDefinition(BLOB_MODEL,LegacyBlobModel::layer);event.registerLayerDefinition(BEE_MODEL,LegacyBeeModel::layer);
     }
@@ -108,7 +109,11 @@ public final class MfqmClient {
     }
     @SubscribeEvent public static void renderState(RegisterRenderStateModifiersEvent event){
         event.registerEntityModifier(new TypeToken<AvatarRenderer<?>>() {},(Entity entity,AvatarRenderState state)-> {
-            state.setRenderData(MuddyPlayerLayer.COATING,MuddyPlayerLayer.Coating.snapshot(QuicksandPhysics.state(entity)));
+            var sinking = QuicksandPhysics.state(entity);
+            var eyes = entity == Minecraft.getInstance().player && !sinking.eyesCovered && sinking.coatingLevel > 0
+                    ? EyeMask.read(state.skin.body().texturePath()) : EyeMask.NONE;
+            state.setRenderData(MuddyPlayerLayer.COATING,new MuddyPlayerLayer.Coating(sinking.coatingLevel,
+                    sinking.coatingTicks,sinking.coatingType,sinking.glueColor,eyes));
             StruggleClient.capture(entity,state);
             FirstPersonCompatibility.capture(entity,state);
         });
@@ -180,6 +185,9 @@ public final class MfqmClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft minecraft=Minecraft.getInstance();if(minecraft.player==null){inputTicks=0;previousJump=false;previousSneak=false;previousMoving=false;pendingStruggle=false;pendingSwapSuppression=false;ClientFootprintTracker.tick();return;}
+        while (EYES.consumeClick()) {
+            if (minecraft.screen == null) minecraft.setScreen(new EyeScreen(minecraft.player.getSkin().body().texturePath()));
+        }
         boolean jump=minecraft.screen==null && minecraft.player.input.keyPresses.jump();
         // LocalPlayer.rideTick clears the shift bit before this post-tick event.
         boolean sneak=minecraft.screen==null && (minecraft.player.input.keyPresses.shift()
