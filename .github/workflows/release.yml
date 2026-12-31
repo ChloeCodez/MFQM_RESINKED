@@ -221,10 +221,6 @@ jobs:
               *Path("tools").glob("*.py"),
               *Path("tools").glob("*.ps1"),
               Path("README.md"),
-              Path("docs/adhesive-gameplay.md"),
-              Path("docs/shader-compatibility.md"),
-              Path("docs/ci-automation.md"),
-              Path("docs/forge-1.20.1-research.md"),
           ]
           pattern = re.compile(r"(?:[A-Za-z]:[/\\](?:Users|download|mc)[/\\]|/" + r"Users/)", re.I)
           for path in targets:

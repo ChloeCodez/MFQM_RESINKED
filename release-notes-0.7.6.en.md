@@ -1,6 +1,6 @@
 # 0.7.6-inside pre-release - Rendering improvements and mod icon
 
-[Original Chinese notes](release-notes-0.7.6.zh-CN.md)
+[Upstream project](https://github.com/luochenYukitsune/MFQM_HL)
 
 This pre-release targets Minecraft 1.21.11, NeoForge 21.11.45 and Java 21. It builds on 0.7.5-inside and retains the `-inside` suffix for development builds. The results below are those reported by the original port team for this release.
 
@@ -28,7 +28,7 @@ The team reviewed 145 main Java files, tests and all tool scripts. Precomputing 
 - An isolated client ran FirstPersonModel 2.7.3, 3D Skin Layers 1.11.3 and Not Enough Animations 1.12.6 together. Checks covered skin coating, first-person alignment, dynamic skin dimensions, resource reloads, root cap position and bounded short jumps.
 - The test fixture now waits for all connection creation and breakage packets before checking for one film layer per foot and enforcing all geometry constraints.
 
-The client used the same rendering implementation as the release. Only the version changed before the final rebuild and verification. The team did not repeat every shader test or the 8,192-strand stress test. See the [full review in Chinese](docs/superpowers/2026-10-11-render-optimization/final_report.md) for known third-party resource pack metadata errors and compatibility results.
+The client used the same rendering implementation as the release. Only the version changed before the final rebuild and verification. The team did not repeat every shader test or the 8,192-strand stress test. The upstream review recorded third-party resource pack metadata errors and compatibility results.
 
 ## Installation
 

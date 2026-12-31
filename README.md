@@ -1,8 +1,8 @@
 # More Fun Quicksand Mod (MFQM)
 
-[Chinese README](README.zh-CN.md) | [Latest supplied release notes](release-notes-0.7.6.en.md) | [Credits](NOTICE.md) | [CI](https://github.com/luochenYukitsune/MFQM_HL/actions/workflows/ci.yml)
+[Latest supplied release notes](release-notes-0.7.6.en.md) | [Credits](NOTICE.md) | [Upstream port](https://github.com/luochenYukitsune/MFQM_HL)
 
-This NeoForge port brings More Fun Quicksand Mod 1.1.1 from Minecraft 1.7.10 to 1.21.11. It adds translucent white glue, connected Sticky Boards, residue that follows the skin and 3D strands that stretch as you move.
+ChloeCodez maintains this independent fork of [luochenYukitsune’s NeoForge port](https://github.com/luochenYukitsune/MFQM_HL). It brings More Fun Quicksand Mod 1.1.1 from Minecraft 1.7.10 to 1.21.11. It adds translucent white glue, connected Sticky Boards, residue that follows the skin and 3D strands that stretch as you move.
 
 ## AI Disclosure
 
@@ -21,7 +21,7 @@ I’m responsible for what I release. Before every release, I’ll personally re
 | Minecraft / NeoForge | 1.21.11 / 21.11.45 |
 | Java / Gradle | 21 / 9.2.1 |
 | Development version | `0.9.1-dev` in [gradle.properties](gradle.properties) |
-| Mod ID / network protocol | `mfqm` / `9` |
+| Mod ID / network protocol | `mfqm` / `10` |
 | License | [MIT](LICENSE) |
 
 The latest supplied release notes describe **0.7.6-inside**, which used protocol 7. Use the same build on both ends of a multiplayer connection. The historical folder label 26.2 has no bearing on Minecraft compatibility.
@@ -65,7 +65,7 @@ FirstPersonModel uses the current frame's foot positions. 3D Skin Layers uses th
 
 The in-game mod list uses the embedded 256 x 256 icon with `logoBlur=false`. Launchers such as PCL2 may show a default icon until they match a Modrinth or CurseForge listing.
 
-- **Eye pixels.** Press **K** (rebindable) to edit your skin. Drag over the left grid to mark pixels and right-drag to erase. Switch between Base and Outer to mark each independently. The right grid shades unprotected pixels. Choose Done to save locally per skin in `config/mfqm-eyes.properties`. Coatings can cover the eyes while submerged and clear from marked pixels when the eyes emerge. Other clients do not receive your selection. FGM is optional.
+- **Eye pixels.** Press **K** (rebindable) to edit your skin. Drag over the left grid to mark pixels and right-drag to erase. Switch between Base and Outer to mark each independently. The right grid shades unprotected pixels. Choose Done to save locally per skin in `config/mfqm-eyes.properties`. Coatings can cover the eyes while submerged and clear from marked pixels when the eyes emerge. The server shares the two selections with players tracking you. MFQM keeps the skin image and saved profile file local. FGM is optional.
 - **Struggle.** Move or make short jumps. The dedicated key is off by default to preserve vanilla hand swapping. Enable it in client controls to use **F** or rebind it.
 - **Blob escape.** Hold **Sneak** (Left Shift by default) to work your way out. Blobs keep pulling you in and applying their usual effects while you struggle. Start early and keep holding through each pull. You escape when capture depth reaches zero.
 - **Rescue rope.** Hold the rope and right-click to attach. Hold right-click to reel in or sneak and right-click to pay out. **R** reels in and **X** releases. Both require the rope in hand and can be rebound.
@@ -92,6 +92,8 @@ sh ./gradlew runServer
 ```
 
 Generated JSON in `src/generated/resources/` is a source input, excluding `.cache/`. After changing generator inputs, run the Gradle task `runData` and commit the updated resources.
+
+See [multiplayer eye coating checks](docs/multiplayer-eye-checks.md) for the two-client procedure with and without FGM.
 
 ### Build, static checks and unit tests
 
@@ -135,53 +137,11 @@ python tools/smoke_shader_client.py --instance <path-to-instance> --all
 
 Keep third-party compatibility JARs in the ignored `run/compat/` directory or a read-only reference instance. Do not commit or bundle them.
 
-## Documentation and release history
+## Languages and project history
 
-[0.7.6-inside release notes in English](release-notes-0.7.6.en.md) cover rendering improvements and the square icon. The following guides and archives are in Chinese.
+English, Simplified Chinese and Russian translations are included. Keep keys and format placeholders consistent across [language files](src/main/resources/assets/mfqm/lang).
 
-- [Glue, Sticky Boards, struggle and rescue](docs/adhesive-gameplay.md)
-- [Iris, Sodium and shader compatibility](docs/shader-compatibility.md)
-- [Texture generation and verification](docs/texture-refresh/README.md)
-- [CI, manual server smoke tests and releases](docs/ci-automation.md)
-
-### Earlier releases
-
-- [0.7.5](release-notes-0.7.5.zh-CN.md)
-- [0.7.4](release-notes-0.7.4.zh-CN.md)
-- [0.7.3](release-notes-0.7.3.zh-CN.md)
-- [0.7.2](release-notes-0.7.2.zh-CN.md)
-- [0.7.1](release-notes-0.7.1.zh-CN.md)
-- [0.7.0](release-notes-0.7.0.zh-CN.md)
-- [0.6.5](release-notes-0.6.5.zh-CN.md)
-- [0.6.0](release-notes-0.6.0.zh-CN.md)
-
-### Engineering reports and design records
-
-- [Render optimization](docs/superpowers/2026-10-11-render-optimization/final_report.md)
-- [Struggle opt in](docs/superpowers/2026-10-11-struggle-opt-in/final_report.md)
-- [Skin film](docs/superpowers/2026-10-10-skin-film/final_report.md)
-- [Full audit](docs/superpowers/2026-10-10-full-audit/final_report.md)
-- [Leg height shaders](docs/superpowers/2026-10-09-leg-height-shaders/final_report.md)
-- [Adhesive visual fix](docs/superpowers/2026-10-09-adhesive-visual-fix/final_report.md)
-- [Connected boards](docs/superpowers/2026-10-09-connected-boards/final_report.md)
-- [Dense strands](docs/superpowers/2026-10-09-dense-strands/final_report.md)
-- [Anchored strands](docs/superpowers/2026-10-08-anchored-strands/final_report.md)
-- [Wet adhesive](docs/superpowers/2026-10-08-wet-adhesive/final_report.md)
-- [Compact strands](docs/superpowers/2026-10-08-compact-strands/final_report.md)
-- [Dynamic adhesion](docs/superpowers/2026-10-08-dynamic-adhesion/final_report.md)
-- [Coating height](docs/superpowers/2026-10-08-coating-height/final_report.md)
-- [Glue coating 3d](docs/superpowers/2026-10-08-glue-coating-3d/final_report.md)
-- [Bounded adhesion](docs/superpowers/2026-10-07-bounded-adhesion/final_report.md)
-- [Viscosity](docs/superpowers/2026-10-07-viscosity/final_report.md)
-- [Viscosity fix](docs/superpowers/2026-10-07-viscosity-fix.md)
-- [Adhesive gameplay design](docs/superpowers/2026-10-06-adhesive-gameplay/design.md)
-- [Adhesive gameplay](docs/superpowers/2026-10-06-adhesive-gameplay/final_report.md)
-- [Gameplay port](docs/superpowers/2026-10-06-gameplay-port/final_report.md)
-- [Review](docs/superpowers/2026-10-06-gameplay-port/review.md)
-- [Compat recipes](docs/superpowers/2026-10-06-gameplay-port/compat-recipes.md)
-- [Comparison](docs/superpowers/2026-10-05-legacy-content-audit/comparison.md)
-- [Mfqm neoforge port plan](docs/superpowers/plans/2026-07-29-mfqm-neoforge-port-plan.md)
-- [Minecraft 1.21.11 migration](docs/superpowers/2026-10-05-minecraft-1.21.11-migration/final_report.md)
+The [English 0.7.6 release notes](release-notes-0.7.6.en.md) describe the upstream port. The [credits](NOTICE.md) identify the original authors and explain the provenance of recovered assets.
 
 ## Compatibility limits and licensing
 

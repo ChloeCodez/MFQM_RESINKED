@@ -110,8 +110,7 @@ public final class MfqmClient {
     @SubscribeEvent public static void renderState(RegisterRenderStateModifiersEvent event){
         event.registerEntityModifier(new TypeToken<AvatarRenderer<?>>() {},(Entity entity,AvatarRenderState state)-> {
             var sinking = QuicksandPhysics.state(entity);
-            var eyes = entity == Minecraft.getInstance().player && !sinking.eyesCovered && sinking.coatingLevel > 0
-                    ? EyeMask.read(state.skin.body().texturePath()) : EyeMask.NONE;
+            var eyes = EyeMask.visible(entity);
             state.setRenderData(MuddyPlayerLayer.COATING,new MuddyPlayerLayer.Coating(sinking.coatingLevel,
                     sinking.coatingTicks,sinking.coatingType,sinking.glueColor,eyes));
             StruggleClient.capture(entity,state);
@@ -185,6 +184,8 @@ public final class MfqmClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft minecraft=Minecraft.getInstance();if(minecraft.player==null){inputTicks=0;previousJump=false;previousSneak=false;previousMoving=false;pendingStruggle=false;pendingSwapSuppression=false;ClientFootprintTracker.tick();return;}
+        EyeMask.tick(minecraft.player);
+        if (Boolean.getBoolean("mfqm.eyeChecks")) EyeSyncChecks.tick(minecraft);
         while (EYES.consumeClick()) {
             if (minecraft.screen == null) minecraft.setScreen(new EyeScreen(minecraft.player.getSkin().body().texturePath()));
         }

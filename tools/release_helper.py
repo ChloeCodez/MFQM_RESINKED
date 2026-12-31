@@ -137,6 +137,8 @@ def list_git_tags(repo_root: Path) -> list[str]:
 
 def find_handwritten_notes(repo_root: Path, full_version: str, core_version: str) -> Path | None:
     for candidate in (
+        f"release-notes-{full_version}.en.md",
+        f"release-notes-{core_version}.en.md",
         f"release-notes-{full_version}.zh-CN.md",
         f"release-notes-{core_version}.zh-CN.md",
     ):

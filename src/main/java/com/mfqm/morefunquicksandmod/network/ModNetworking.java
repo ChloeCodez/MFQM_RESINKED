@@ -21,6 +21,25 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /** Clients report button intent. Geometry, air, damage and rescue forces remain server-owned. */
 public final class ModNetworking {
+    /** Only the two 8x8 masks cross the wire. The connection identifies the owner. */
+    public record EyeSelection(long base, long outer) implements CustomPacketPayload {
+        public static final EyeSelection EMPTY = new EyeSelection(0, 0);
+        public static final Type<EyeSelection> TYPE = new Type<>(Identifier.fromNamespaceAndPath(MFQM.MOD_ID, "eye_selection"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, EyeSelection> CODEC = StreamCodec.composite(
+                ByteBufCodecs.LONG, EyeSelection::base, ByteBufCodecs.LONG, EyeSelection::outer, EyeSelection::new);
+        @Override public Type<EyeSelection> type() { return TYPE; }
+    }
+
+    // Coalesce edits before broadcasting to observers. No profile is persisted server-side.
+    private static final java.util.Map<ServerPlayer, EyeSelection> pendingEyes = new java.util.WeakHashMap<>();
+    private static void flushEyes(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 5 != 0) return;
+        var selection = pendingEyes.remove(player);
+        if (selection == null) return;
+        var type = com.mfqm.morefunquicksandmod.registry.ModAttachmentTypes.EYE_SELECTION.get();
+        if (!selection.equals(player.getData(type))) player.setData(type, selection);
+    }
+
     public record InputPayload(boolean jump, boolean sneak, boolean moving) implements CustomPacketPayload {
         public static final Type<InputPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(MFQM.MOD_ID, "sinking_input"));
         public static final StreamCodec<RegistryFriendlyByteBuf, InputPayload> CODEC = StreamCodec.composite(
@@ -98,10 +117,14 @@ public final class ModNetworking {
         bus.addListener(ModNetworking::payloads);
         bus.addListener(ModNetworking::configReloaded);
         NeoForge.EVENT_BUS.addListener(ModNetworking::playerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(ModNetworking::flushEyes);
     }
     private static void payloads(RegisterPayloadHandlersEvent event) {
-        // Protocol 9 adds per-material residual drag/jump reduction config sync.
-        var registrar = event.registrar("9");
+        // Protocol 10 adds the synced eye attachment and the owner's selection request.
+        var registrar = event.registrar("10");
+        registrar.playToServer(EyeSelection.TYPE, EyeSelection.CODEC, (data, context) -> {
+            if (context.player() instanceof ServerPlayer player) pendingEyes.put(player, data);
+        });
         registrar.playToClient(SyncConfigPayload.TYPE, SyncConfigPayload.CODEC, (data, context) -> SyncedAdhesiveConfig.apply(data));
         registrar.playToServer(InputPayload.TYPE, InputPayload.CODEC, (data, context) -> {
             if (context.player() instanceof ServerPlayer player && player.isAlive()) QuicksandPhysics.setInput(player, data.jump(), data.sneak(), data.moving());
