@@ -152,7 +152,7 @@ def build():
         else:
             result[key] = WORDS[value]  # Fail explicitly on a newly introduced untranslated value.
     result.update(previous)
-    result.update({"itemGroup.mfqm": "更多趣味流沙", "key.categories.mfqm.controls": "更多趣味流沙操作",
+    result.update({"itemGroup.mfqm": "更多趣味流沙", "key.category.mfqm.controls": "更多趣味流沙操作",
         "entity.mfqm.adhesive_tether": "黏丝连接", "entity.mfqm.stuck_boots": "留存靴子",
         "entity.mfqm.rope": "绳索连接", "entity.mfqm.hook": "抓钩连接", "entity.mfqm.rescue": "救援连接",
         "entity.mfqm.sinking_potion": "喷溅型沉陷药水", "container.mfqm.honey_chest": "蜂蜜宝箱"})

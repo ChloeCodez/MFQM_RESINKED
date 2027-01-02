@@ -1,5 +1,7 @@
 package com.mfqm.morefunquicksandmod.client;
 
+import com.mfqm.morefunquicksandmod.gameplay.ResiduePalette;
+
 import com.mfqm.morefunquicksandmod.ModConfig;
 import com.mfqm.morefunquicksandmod.gameplay.AdhesionController;
 import com.mfqm.morefunquicksandmod.gameplay.GlueColors;
@@ -162,20 +164,11 @@ public final class ClientFootprintTracker {
         return null;
     }
 
-    private static int footprintRgb(String coatingType, int glueColorId) {
+    static int footprintRgb(String coatingType, int glueColorId) {
         if (coatingType == null || coatingType.isEmpty() || coatingType.equals("glue") || coatingType.equals("sticky_board")) {
             DyeColor color = GlueColors.byId(glueColorId);
-            return color == DyeColor.WHITE ? 0xf5f4ee : GlueColors.coatingRgb(color);
+            return ResiduePalette.glueRgb(GlueColors.coatingRgb(color));
         }
-        return switch (coatingType) {
-            case "tar" -> 0x201711;
-            case "honey", "wax" -> 0xd99b25;
-            case "sinking_slime", "mucus", "sinky_liquid", "larvae" -> 0x91b34a;
-            case "swallowing_flesh", "meat", "meat_hole", "vore_hole" -> 0x99403d;
-            case "quicksand", "soft_quicksand", "dry_quicksand", "jungle_quicksand" -> 0xbcb28d;
-            case "liquid_chocolate", "chocolate" -> 0x5b3520;
-            case "tangleroot_moss" -> 0x4d6b3c;
-            default -> 0x70513a;
-        };
+        return ResiduePalette.rgb(coatingType);
     }
 }

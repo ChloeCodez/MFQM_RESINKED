@@ -298,8 +298,37 @@ public final class ModConfig {
         }
     }
 
+    public enum CoatingEdgeStyle implements net.neoforged.neoforge.common.TranslatableEnum {
+        SIMPLE, DETAILED;
+
+        @Override public net.minecraft.network.chat.Component getTranslatedName() {
+            return net.minecraft.network.chat.Component.translatable("mfqm.configuration.coatingEdgeStyle."
+                    + name().toLowerCase(java.util.Locale.ROOT));
+        }
+    }
+
     public static final class ClientConfig {
+        // Read the trial setting before NeoForge removes unknown entries on load.
+        // An existing enum value always wins over this first-load default.
+        private static CoatingEdgeStyle initialEdgeStyle() {
+            var file=net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("mfqm-client.toml");
+            if (java.nio.file.Files.isRegularFile(file)) {
+                try {
+                    boolean hud=false;
+                    for (String line : java.nio.file.Files.readAllLines(file)) {
+                        String entry=line.split("#",2)[0].strip();
+                        if (entry.startsWith("[")) hud=entry.equals("[hud]");
+                        if (hud && entry.matches("irregularCoatingEdges\\s*=\\s*false")) return CoatingEdgeStyle.SIMPLE;
+                    }
+                } catch (java.io.IOException e) {
+                    MFQM.LOGGER.warn("Could not read previous coating style",e);
+                }
+            }
+            return CoatingEdgeStyle.DETAILED;
+        }
+
         public final ModConfigSpec.BooleanValue forceFirstPerson;
+        public final ModConfigSpec.EnumValue<CoatingEdgeStyle> coatingEdgeStyle;
         public final ModConfigSpec.BooleanValue coverPlayerWithMud;
         public final ModConfigSpec.BooleanValue customAirHud;
         public final ModConfigSpec.BooleanValue quicksandOpacity;
@@ -323,6 +352,8 @@ public final class ModConfig {
             builder.push("hud");
             forceFirstPerson = builder.comment("Force first-person camera in deep quicksand").define("forceFirstPerson", true);
             coverPlayerWithMud = builder.comment("Cover player model with mud texture").define("coverPlayerWithMud", true);
+            coatingEdgeStyle = builder.comment("Simple uses straight coating edges. Detailed follows the uneven mask outlines.")
+                    .defineEnum("coatingEdgeStyle", initialEdgeStyle());
             customAirHud = builder.comment("Use custom air HUD when sinking").define("customAirHud", true);
             builder.pop();
 

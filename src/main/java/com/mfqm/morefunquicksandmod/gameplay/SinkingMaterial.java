@@ -54,5 +54,25 @@ public enum SinkingMaterial {
         this.usesAir = air;
     }
 
+    /**
+     * Fraction of walking speed applied to deliberate horizontal input. Most
+     * legacy surfaces discard momentum each tick, so give each a crawl speed
+     * plus traction from its depth, variant and crouching resistance curve.
+     * Retaining media and special traps keep their usual input acceleration.
+     */
+    double playerTraction(double scale) {
+        return switch (this) {
+            case SINKING_CLAY, BROWN_CLAY -> .10 + 2.25 * scale;
+            case SOFT_SNOW, DRY_QUICKSAND, SOFT_GRAVEL -> .14 + 2.35 * scale;
+            case BOG, WET_PEAT, SINKY_LIQUID -> .12 + 2.1 * scale;
+            case QUICKSAND, JUNGLE_QUICKSAND, SINKING_RUG -> .11 + 2.15 * scale;
+            case SOFT_QUICKSAND, MORASS, MIRE, SLURRY, LIQUID_CHOCOLATE -> .095 + 2 * scale;
+            case CORRUPTED_SAND, LARVAE, SWALLOWING_FLESH -> .085 + 1.85 * scale;
+            case WAX, SINKING_SLIME, MUCUS, HONEY, TANGLEROOT_MOSS -> .075 + 1.6 * scale;
+            case DENSE_WEB, TAR -> .065 + 1.35 * scale;
+            case MUD, LIQUID_MIRE, STABLE_LIQUID_MIRE, MOOR, ACID, GLUE, VORE_HOLE, MEAT_HOLE -> .2 * scale;
+        };
+    }
+
     public static SinkingMaterial byId(String id) { return BY_ID.get(id); }
 }

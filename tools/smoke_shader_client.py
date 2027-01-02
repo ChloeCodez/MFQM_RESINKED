@@ -64,7 +64,7 @@ def prepare(game,pack,instance,smoke_only=False):
     source=ROOT/'run/1.21.11/server/smoke-world'
     if not (source/'level.dat').exists():raise ValueError('Missing isolated world template')
     shutil.copytree(source,workspace_path(game/'saves/mfqm-port-checks'))
-    (game/'options.txt').write_text('onboardAccessibility:false\npauseOnLostFocus:false\nfullscreen:false\nlang:zh_cn\nrenderDistance:6\nsimulationDistance:5\nmipmapLevels:0\nmaxFps:60\n',encoding='utf-8')
+    (game/'options.txt').write_text('soundCategory_music:0.0\nonboardAccessibility:false\npauseOnLostFocus:false\nfullscreen:false\nlang:zh_cn\nrenderDistance:6\nsimulationDistance:5\nmipmapLevels:0\nmaxFps:60\n',encoding='utf-8')
     vm=viscosity_vm(vm,True,first_person=True,skin_layers=True)
     vm='\n'.join(line for line in vm.splitlines() if not line.startswith(('-Dmfqm.viscosityChecks=','-Dmfqm.shaderChecks=','-Dmfqm.shaderExpected=')))
     args=vm+'\n-Dmfqm.viscosityChecks=false\n-Dmfqm.shaderChecks=true\n'+java_argument('-Dmfqm.shaderExpected='+pack.name)

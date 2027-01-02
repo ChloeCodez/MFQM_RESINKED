@@ -10,6 +10,25 @@ public final class ClassicMotionTest {
         return new ClassicMotion.Input().step(m,0,21,44,64,d,1.62,speed,false,false,false,0,false,false,jacket,stick);
     }
     public static void main(String[] args) {
+        for (var m : SinkingMaterial.values()) {
+            for (int variant=0; variant<16; variant++) {
+                var resistance=LegacyResistance.forMaterial(m.id,variant);
+                double previous=Double.MAX_VALUE;
+                for (double depth : new double[]{.1,.5,1,1.6,2,4,8}) {
+                    var result=SinkingMotion.withResistance(m.motion,resistance,1.62,depth,false,.01);
+                    double scale=result.horizontalScale();
+                    double traction=m.playerTraction(scale);
+                    check(traction>0 && traction<=previous, m+" traction vs depth");
+                    previous=traction;
+                    if (resistance==null || resistance.momentumRetention()>0)
+                        check(traction==.2*scale, m+" original steering");
+                    else
+                        check(traction>.06, m+" minimum crawl");
+                    if (m==SINKING_CLAY) check(traction==.10+2.25*scale, "clay calibration");
+                }
+            }
+        }
+        check(DENSE_WEB.playerTraction(.03)<QUICKSAND.playerTraction(.03), "web resists movement more than sand");
         int cases=0;
         for(var m:SinkingMaterial.values()) {
             if(m==GLUE) continue;

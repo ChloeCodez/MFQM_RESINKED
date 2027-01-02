@@ -1,6 +1,6 @@
 # More Fun Quicksand Mod (MFQM)
 
-[Latest supplied release notes](release-notes-0.7.6.en.md) | [Credits](NOTICE.md) | [Upstream port](https://github.com/luochenYukitsune/MFQM_HL)
+[0.9.1-dev release notes](release-notes-0.9.1-dev.en.md) | [Credits](NOTICE.md) | [Upstream port](https://github.com/luochenYukitsune/MFQM_HL)
 
 ChloeCodez maintains this independent fork of [luochenYukitsune’s NeoForge port](https://github.com/luochenYukitsune/MFQM_HL). It brings More Fun Quicksand Mod 1.1.1 from Minecraft 1.7.10 to 1.21.11. It adds translucent white glue, connected Sticky Boards, residue that follows the skin and 3D strands that stretch as you move.
 
@@ -24,13 +24,25 @@ I’m responsible for what I release. Before every release, I’ll personally re
 | Mod ID / network protocol | `mfqm` / `10` |
 | License | [MIT](LICENSE) |
 
-The latest supplied release notes describe **0.7.6-inside**, which used protocol 7. Use the same build on both ends of a multiplayer connection. The historical folder label 26.2 has no bearing on Minecraft compatibility.
+**0.9.1-dev is a review build.** Back up the world and install the same MFQM JAR on every client and the server. Protocol 10 synchronizes the two eye selections. Older protocol versions cannot connect.
 
 ## Features
 
+### Restored surfaces and escape
+
+Contact changes Sinking Clay, Mire, Morass, Wax, Brown and Mineral Clay, and Wet Peat. Try walking across intact clay and comparing the disturbed area with nearby blocks. In Mire and Morass, disturbance can spread to neighbouring blocks. Temperature also affects Wax.
+
+Hold a movement key to work toward a low edge while sinking. Deeper material slows you down, and sticky surfaces like tar resist movement more than loose sand. Sinking speed and suction depend on the material. Blob capture combines gradual escape with the original pulls and debuffs. The player HUD stays visible while captured. See [installation and controls](#installation-and-controls) for escape, rescue and eye protection.
+
+### Creative inventory
+
+Search for **Mud** to find the vanilla block and four MFQM depths. Shallow Mud, Half-Depth Mud and Deep Mud normally let you sink 30%, 50% and 75% of a block. Unsupported Mud has no floor of its own. Exposed edges can make all four feel shallow. Try comparing them in the centre of separate stone-lined pits.
+
+The MFQM tab keeps the rug colours, moor grades, decorative panels and directional mouths. It hides six redundant entries for snow, grass and plant slabs. All original item IDs remain available for existing saves, commands and drops.
+
 ### Classic content
 
-The original port documentation lists the following content.
+This fork builds on the following content from the upstream port.
 
 - **Terrain and structures.** 49 classic blocks with their states, 14 source and flowing fluid pairs with container rules, Overworld and Nether terrain, beehives, wax trees, spider nests, slime flowers, waste outlets, temple traps and a fixed 48 x 20 x 27 desert tomb.
 - **Equipment and creatures.** Long sticks, ropes, grappling hooks, bare-handed rescues, fluid guns, drinks, splash potions, food, fertilizer and five wearables. The 18 entity roles include four Blob types, bees, tentacles, bubbles, rescue and projectile helpers, strands and abandoned boots. There are also four block entity types.
@@ -65,6 +77,8 @@ FirstPersonModel uses the current frame's foot positions. 3D Skin Layers uses th
 
 The in-game mod list uses the embedded 256 x 256 icon with `logoBlur=false`. Launchers such as PCL2 may show a default icon until they match a Modrinth or CurseForge listing.
 
+- **Material colours.** Coatings, footprints and adhesive strands share material colours. The coating masks account for tint darkening. Lighting, skin colour and fading can still affect the result.
+- **Coating edge style.** In MFQM client settings under **HUD**, choose **Simple** for straight edges or **Detailed** for uneven edges. Detailed is the default. This only changes how you see coatings. Both styles use the same coverage heights and eye protection, independently of 3D relief. With Minecraft closed, you can also set `coatingEdgeStyle = "SIMPLE"` or `"DETAILED"` under `[hud]` in `config/mfqm-client.toml`.
 - **Eye pixels.** Press **K** (rebindable) to edit your skin. Drag over the left grid to mark pixels and right-drag to erase. Switch between Base and Outer to mark each independently. The right grid shades unprotected pixels. Choose Done to save locally per skin in `config/mfqm-eyes.properties`. Coatings can cover the eyes while submerged and clear from marked pixels when the eyes emerge. The server shares the two selections with players tracking you. MFQM keeps the skin image and saved profile file local. FGM is optional.
 - **Struggle.** Move or make short jumps. The dedicated key is off by default to preserve vanilla hand swapping. Enable it in client controls to use **F** or rebind it.
 - **Blob escape.** Hold **Sneak** (Left Shift by default) to work your way out. Blobs keep pulling you in and applying their usual effects while you struggle. Start early and keep holding through each pull. You escape when capture depth reaches zero.

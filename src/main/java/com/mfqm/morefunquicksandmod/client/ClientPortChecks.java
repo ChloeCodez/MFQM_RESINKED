@@ -25,6 +25,7 @@ public final class ClientPortChecks {
     private static int previewPass;
     private static volatile boolean sceneBuilt;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
+        if (clayTicks >= 0) { checkClayTravel(Minecraft.getInstance()); return; }
         if (surfaceView >= 0) { captureSurfaces(Minecraft.getInstance()); return; }
         if (preview) {
             Minecraft game=Minecraft.getInstance();
@@ -71,6 +72,7 @@ public final class ClientPortChecks {
             long expected = ModItems.entries().keySet().stream().filter(ModItems::isCreativeVisible).count() + 32; // 1 white + 1 concealed + 15 dyed coated boards + 15 dyed glue buckets.
             require(visible == expected && visible > 140, "creative category count " + visible + " expected " + expected);
             var displayed=new java.util.ArrayList<>(ModCreativeTabs.MFQM_TAB.get().getDisplayItems());
+            checkCreativeVariants(displayed);
             int coated=-1,concealed=-1,empty=-1;
             for(int i=0;i<displayed.size();i++)if(displayed.get(i).is(ModItems.byId("sticky_board"))) {
                 var stack=displayed.get(i);
@@ -132,9 +134,41 @@ public final class ClientPortChecks {
         if (Boolean.getBoolean("mfqm.boundedOnly")) { BoundedAdhesionClientChecks.start(game); return; }
         if (Boolean.getBoolean("mfqm.actionsOnly")) { ViscosityActionChecks.start(game); return; }
         if (Boolean.getBoolean("mfqm.viscosityChecks")) { ViscosityClientChecks.start(game); return; }
-        if (Boolean.getBoolean("mfqm.textureChecks")) { prepareSurfaces(game); return; }
+        if (Boolean.getBoolean("mfqm.textureChecks")) { prepareClayTravel(game); return; }
         game.stop();
     }
+    private static void checkCreativeVariants(java.util.List<net.minecraft.world.item.ItemStack> displayed) {
+        var search = CreativeModeTabs.searchTab().getDisplayItems();
+        var mud = search.stream().map(stack -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()))
+                .filter(id -> id.getPath().equals("mud") || id.getPath().startsWith("mud_variant_")).toList();
+        MFQM.LOGGER.info("MFQM_CREATIVE_MUD {}",mud);
+        require(mud.contains(Identifier.withDefaultNamespace("mud")), "vanilla mud in search");
+        require(mud.stream().filter(id -> id.getNamespace().equals("mfqm")).count()==4,"four MFQM mud depths");
+        var game = Minecraft.getInstance();
+        for (int i=0;i<4;i++) {
+            var stack = ModItems.byId(i==0?"mud":"mud_variant_"+i).getDefaultInstance();
+            var hint = net.minecraft.network.chat.Component.translatable("tooltip.mfqm.mud_depth_"+i).getString();
+            var lines = stack.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(game.level),
+                    game.player, net.minecraft.world.item.TooltipFlag.NORMAL);
+            require(!hint.startsWith("tooltip.") && lines.stream().anyMatch(line -> line.getString().equals(hint)),
+                    "depth tooltip "+i+" "+lines);
+        }
+        var names = new java.util.HashSet<String>();
+        for (var stack : displayed) {
+            if (!(stack.getItem() instanceof com.mfqm.morefunquicksandmod.item.LegacyBlockItem)) continue;
+            String name = stack.getHoverName().getString();
+            require(names.add(name),"duplicate block name "+name+" at "+stack);
+        }
+        for (String id : java.util.List.of("soft_snow_variant_1","moor_grass_variant_1","moor_grass_variant_2",
+                "blossom_slab_variant_2","blossom_slab_variant_3","blossom_slab_variant_4")) {
+            var item = ModItems.byId(id);
+            require(item instanceof com.mfqm.morefunquicksandmod.item.LegacyBlockItem
+                    && displayed.stream().noneMatch(s -> s.is(item)) && search.stream().noneMatch(s -> s.is(item)),
+                    "registered hidden variant "+id);
+        }
+        MFQM.LOGGER.info("MFQM_CREATIVE_VARIANTS uniqueBlocks={} hiddenAliases=6",names.size());
+    }
+
     private static void verifyLegacyFaces(Minecraft game) {
         var random = net.minecraft.util.RandomSource.create(0);
         int checked = 0;
@@ -264,6 +298,110 @@ public final class ClientPortChecks {
     }
     /** Only used in the copied validation world, never in a normal game. */
     // Exercise both placed geometry and held items in the isolated texture test world.
+    private static int clayTicks = -1;
+    private static net.minecraft.client.player.ClientInput savedInput;
+    private static double crossingZ, entryY;
+    private static boolean deepClay = true;
+    private static boolean stagingClay;
+
+    // A two-column clay pit with a half-step leading onto dry land. No movement
+    // corrections after entry: let vanilla input, collision and networking drive the test.
+    private static void prepareClayTravel(Minecraft game) {
+        var server = game.getSingleplayerServer();
+        var id = game.player.getUUID();
+        server.execute(() -> {
+            var p = server.getPlayerList().getPlayer(id);
+            var level = p.level();
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, net.minecraft.world.item.ItemStack.EMPTY);
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.item.ItemStack.EMPTY);
+            p.removeAllEffects();
+            for (int x=118; x<=122; x++) for (int z=-2; z<=14; z++) {
+                var pos = new net.minecraft.core.BlockPos(x,252,z);
+                int bottom = deepClay ? 9 : 1;
+                level.setBlock(pos.below(bottom),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
+                for (int d=1; d<bottom; d++) level.setBlock(pos.below(d),
+                        com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("sinking_clay",12),3);
+                for (int y=1; y<=4; y++) level.setBlock(pos.above(y),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),3);
+                level.setBlock(pos,deepClay || z<2 ? com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("sinking_clay",z<1?12:2)
+                        : z==2 ? net.minecraft.world.level.block.Blocks.STONE_SLAB.defaultBlockState()
+                        : net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
+            }
+            // Stand above the pit until the client has the whole column. Otherwise
+            // it can predict a fall through unloaded clay before input starts.
+            level.setBlock(new net.minecraft.core.BlockPos(120,253,0),
+                    net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
+            p.teleportTo(level,120.5,254,.5,java.util.Set.of(),0,0,false);
+            p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            game.execute(() -> { stagingClay=true; clayTicks=0; });
+        });
+    }
+
+    private static void checkClayTravel(Minecraft game) {
+        var p = game.player;
+        if (p==null) return;
+        if (stagingClay) {
+            var platform=new net.minecraft.core.BlockPos(120,253,0);
+            if (++clayTicks<10 || !p.level().getBlockState(platform).is(net.minecraft.world.level.block.Blocks.STONE)
+                    || !p.level().getBlockState(platform.below(deepClay?9:1)).is(
+                            com.mfqm.morefunquicksandmod.gameplay.MediumReactions.block("sinking_clay",0).getBlock())) return;
+            stagingClay=false;
+            clayTicks=0;
+            var id=p.getUUID();
+            var server=game.getSingleplayerServer();
+            server.execute(() -> {
+                var player=server.getPlayerList().getPlayer(id);
+                var level=player.level();
+                level.removeBlock(platform,false);
+                player.teleportTo(level,120.5,252.48,.5,java.util.Set.of(),0,0,false);
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            });
+            return;
+        }
+        if (++clayTicks<16) return;
+        if (clayTicks==16) {
+            entryY=p.getY();
+            savedInput=p.input;
+            p.input=new net.minecraft.client.player.ClientInput() {
+                @Override public void tick() {
+                    keyPresses=new net.minecraft.world.entity.player.Input(true,false,false,false,false,false,false);
+                    moveVector=new net.minecraft.world.phys.Vec2(0,1);
+                }
+            };
+        }
+        if (clayTicks==56) crossingZ=p.getZ();
+        if (clayTicks!=116) return;
+        p.input=savedInput;
+        savedInput=null;
+        var server=game.getSingleplayerServer();
+        var id=p.getUUID();
+        server.execute(() -> {
+            var player=server.getPlayerList().getPlayer(id);
+            double z=player.getZ(), y=player.getY();
+            game.execute(() -> {
+                MFQM.LOGGER.info("MFQM_CLAY_TRAVEL startZ=0.5 after40={} endZ={} serverZ={} serverY={}",crossingZ,p.getZ(),z,y);
+                clayTicks=-1;
+                if (deepClay) {
+                    MFQM.LOGGER.info("MFQM_DEEP_CLAY entryY={} endY={} serverZ={}",entryY,y,z);
+                    if (z<=1 || y<=244 || y>=entryY || Math.abs(p.getZ()-z)>.5) {
+                        MFQM.LOGGER.error("MFQM_CLIENT_CHECKS_FAILED deep clay travel");
+                        game.stop();
+                        return;
+                    }
+                    deepClay=false;
+                    prepareClayTravel(game);
+                    return;
+                }
+                if (crossingZ<=1 || z<=3 || y<252.99 || Math.abs(p.getZ()-z)>.5) {
+                    MFQM.LOGGER.error("MFQM_CLIENT_CHECKS_FAILED clay crossing or bank exit");
+                    game.stop();
+                    return;
+                }
+                prepareSurfaces(game);
+            });
+        });
+    }
+
     private static int surfaceView = -1;
     private static final String[] SURFACES = {"tangleroot_moss", "dense_web", "larvae", "leaves_pile",
             "custom_lily_pad", "lure", "moor_grass", "tendrils", "blossom_slab"};

@@ -169,7 +169,7 @@ final class FootprintStrandRenderer {
 
             int strands = FootprintStrandStyle.strandCount(anchor.strength);
             int light = sampleLight(level, anchor.root, player);
-            int baseColor = CoatingAppearance.tint((0xff << 24) | anchor.rgb, 0xffebebeb, opacity);
+            int baseColor = CoatingAppearance.tint((0xff << 24) | anchor.rgb, 0xffffffff, opacity);
             // Subtract camera position in double precision before emitting geometry and casting to float.
             Vec3 cameraRoot = anchor.root.subtract(camPos);
             Vec3 cameraEnd = end.subtract(camPos);

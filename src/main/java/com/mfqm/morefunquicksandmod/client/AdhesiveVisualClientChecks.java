@@ -150,7 +150,18 @@ public final class AdhesiveVisualClientChecks {
             for(var strand:state.filaments) {
                 var root=origin.add(strand.root());var cell=BlockPos.containing(root);double y=root.y-cell.getY(),radius=strand.rootWidth();
                 double surface=RenderedAdhesiveSurface.minimumHeight(game.level,cell,helper.material());
-                require(y-radius>0 && y+radius<surface,"whole root remains in glue");
+                // WetAdhesiveStyle flattens the root vertically. Its horizontal
+                // radius cannot bound its height. Inspect all six root triangles
+                // in the final twelve alternating root and tip caps instead.
+                var mesh=strand.geometry();
+                require(mesh.size()>=12,"both filament caps emitted");
+                for(int i=mesh.size()-12;i<mesh.size();i+=2) {
+                    var face=mesh.get(i);
+                    for(var point:java.util.List.of(face.a(),face.b(),face.c(),face.d())) {
+                        double height=origin.y+point.y()-cell.getY();
+                        require(height>0 && height<surface,"root cap height "+height+" outside glue surface "+surface);
+                    }
+                }
                 require(y<=.061,"root lowered close to medium bottom");
                 require(root.x-radius>cell.getX() && root.x+radius<cell.getX()+1 && root.z-radius>cell.getZ() && root.z+radius<cell.getZ()+1,"whole root stays within medium sides");
                 require(strand.width()>=.02,"extended glue remains broad");lowest=Math.min(lowest,y);highest=Math.max(highest,y);strands++;

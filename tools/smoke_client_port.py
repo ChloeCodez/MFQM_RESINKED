@@ -17,8 +17,8 @@ assert target.resolve().is_relative_to((ROOT / "run/1.21.11/client/saves").resol
 if not target.exists(): shutil.copytree(source, target)
 options = ROOT / "run/1.21.11/client/options.txt"
 saved_options = options.read_text(encoding="utf-8") if options.exists() else ""
-lines = [line for line in saved_options.splitlines() if not line.startswith(("onboardAccessibility:", "pauseOnLostFocus:"))]
-options.write_text("\n".join(lines + ["onboardAccessibility:false", "pauseOnLostFocus:false"]) + "\n", encoding="utf-8")
+lines = [line for line in saved_options.splitlines() if not line.startswith(("soundCategory_music:", "onboardAccessibility:", "pauseOnLostFocus:"))]
+options.write_text("\n".join(lines + ["soundCategory_music:0.0", "onboardAccessibility:false", "pauseOnLostFocus:false"]) + "\n", encoding="utf-8")
 environment = os.environ.copy()
 command = ([str(ROOT / "gradlew.bat")] if os.name == "nt" else ["sh", str(ROOT / "gradlew")]) + [
     "runClient", "-PmfqmClientChecks", "-PmfqmTextureChecks", "--console=plain", "--max-workers=2"

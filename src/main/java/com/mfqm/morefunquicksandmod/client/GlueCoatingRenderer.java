@@ -40,6 +40,69 @@ public final class GlueCoatingRenderer {
     private static long detailedSubmissions,flatSubmissions,armSubmissions;
     private static final Map<String,Long> FAMILIES=new java.util.HashMap<>();
     public static void clear(){CACHE.clear();FgmCoating.clear();MASKS.clear();FAILED.clear();FlatCoatingTextures.clear();NativeSkinSurface.clear();}
+    private static boolean irregular;
+    // All coating paths resolve the source before looking up their cached geometry.
+    static void syncEdgeStyle() {
+        boolean enabled=ModConfig.CLIENT.coatingEdgeStyle.get()==ModConfig.CoatingEdgeStyle.DETAILED;
+        if (enabled!=irregular) {
+            irregular=enabled;
+            clear();
+        }
+    }
+
+    // The standard masks describe the original edge, but use different heights.
+    // Only trim the exposed side faces of the currently immersed body region.
+    // Leave caps, dry pixels, fully submerged regions and tier 10 untouched.
+    static void prepareMask(Identifier source, NativeImage height) {
+        String path=source.getPath();
+        if (path.contains("/slimeoverlay_height") || path.contains("/honeyoverlay_height")) {
+            for (int y=0;y<height.getHeight();y++) for (int x=0;x<height.getWidth();x++)
+                height.setPixel(x,y,CoatingAppearance.brighten(height.getPixel(x,y)));
+        }
+        if (!irregular || !path.contains("overlay_height") || path.endsWith("_height9.png")) return;
+        var outline=Identifier.fromNamespaceAndPath(source.getNamespace(),path.replace("overlay_height","overlay"));
+        var resource=Minecraft.getInstance().getResourceManager().getResource(outline);
+        if (resource.isEmpty()) return;
+        try (var stream=resource.get().open(); var shape=NativeImage.read(stream)) {
+            if (shape.getWidth()!=height.getWidth() || shape.getHeight()!=height.getHeight()) return;
+            int w=height.getWidth(), h=height.getHeight();
+            if (w<64 || h<32 || w%64!=0 || h%32!=0) return;
+            trimBand(height,shape,0,16,20,32);   // legs
+            trimBand(height,shape,16,56,20,32);  // torso and arms
+            trimBand(height,shape,0,32,8,16);    // head
+        } catch (IOException e) {
+            MFQM.LOGGER.warn("Using straight coating edge because {} could not be read",outline,e);
+        }
+    }
+
+    private static void trimBand(NativeImage height,NativeImage shape,int left,int right,int top,int bottom) {
+        int sx=height.getWidth()/64, sy=height.getHeight()/32;
+        left*=sx; right*=sx; top*=sy; bottom*=sy;
+        int wet=bottom;
+        for (int x=left;x<right;x++) {
+            for (int y=top;y<wet;y++) if ((height.getPixel(x,y)>>>24)!=0) { wet=y; break; }
+        }
+        if (wet==bottom || wet==top) return;
+        int[] edge=new int[right-left];
+        int min=bottom,max=top;
+        for (int x=left;x<right;x++) {
+            int y=top;
+            while (y<bottom && (shape.getPixel(x,y)>>>24)<32) y++;
+            edge[x-left]=y;
+            min=Math.min(min,y);
+            max=Math.max(max,y);
+        }
+        if (max==min) return;
+        // Compress the original contour to a maximum of two skin pixels.
+        int band=Math.min(2*sy,Math.max(1,(bottom-wet)/2));
+        for (int x=left;x<right;x++) {
+            int inset=Math.round((edge[x-left]-min)*band/(float)(max-min));
+            for (int y=wet;y<wet+inset;y++) {
+                if ((height.getPixel(x,y)>>>24)!=0) height.setPixel(x,y,0);
+            }
+        }
+    }
+
     public static int cachedMeshes(){return CACHE.size();}
     static long detailedSubmissions(){return detailedSubmissions;}
     static long flatSubmissions(){return flatSubmissions;}
@@ -134,6 +197,7 @@ public final class GlueCoatingRenderer {
         if(FAILED.contains(texture))return null;
         try(var stream=Minecraft.getInstance().getResourceManager().getResourceOrThrow(texture).open();var image=NativeImage.read(stream)) {
             if(image.getWidth()<64 || image.getHeight()<32)throw new IOException("Coating UV image is too small");
+            prepareMask(texture,image);
             int[] colors=new int[image.getWidth()*image.getHeight()];
             for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++)colors[y*image.getWidth()+x]=image.getPixel(x,y);
             MASKS.put(texture,new MaskImage(image.getWidth(),image.getHeight(),colors));

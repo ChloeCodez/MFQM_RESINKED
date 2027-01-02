@@ -170,7 +170,7 @@ def restore_item_definitions(current, mapping):
             lang["entity.mfqm." + entity] = lang.get("entity." + entities.get(entity, "") + ".name", entity.replace("_", " ").title())
         for mob in ("vore_slime", "muddy_blob", "sand_blob", "tar_slime", "bee"):
             lang[f"item.mfqm.{mob}_spawn_egg"] = lang["entity.mfqm." + mob] + (" Spawn Egg" if locale == "en_us" else " — яйцо призывания")
-        lang.update({"message.mfqm.probe_depth": "Depth: %s blocks" if locale == "en_us" else "Глубина: %s блоков", "key.mfqm.reel_in": "Reel in" if locale == "en_us" else "Подтянуть", "key.mfqm.pay_out": "Pay out cable" if locale == "en_us" else "Ослабить трос", "key.mfqm.release": "Release connector" if locale == "en_us" else "Отцепить", "key.categories.mfqm.controls": "MFQM Controls" if locale == "en_us" else "Управление MFQM"})
+        lang.update({"message.mfqm.probe_depth": "Depth: %s blocks" if locale == "en_us" else "Глубина: %s блоков", "key.mfqm.reel_in": "Reel in" if locale == "en_us" else "Подтянуть", "key.mfqm.pay_out": "Pay out cable" if locale == "en_us" else "Ослабить трос", "key.mfqm.release": "Release connector" if locale == "en_us" else "Отцепить", "key.category.mfqm.controls": "MFQM Controls" if locale == "en_us" else "Управление MFQM"})
         write(current, f"lang/{locale}.json", lang)
 
 if __name__ == "__main__":

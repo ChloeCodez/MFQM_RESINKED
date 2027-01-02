@@ -25,6 +25,33 @@ public final class CoatingAppearance {
             default->"mud";
         };
     }
+    // Full-coverage mean brightness after the small highlights adjustment below.
+    // Vertex colour multiplies the mask, while particles use the target RGB directly.
+    static int maskTint(int target,String family) {
+        int mean=switch(family) {
+            case "honey" -> 220;
+            case "slime" -> 239;
+            case "tar" -> 202;
+            default -> 227;
+        };
+        return channel(target>>16,mean)<<16 | channel(target>>8,mean)<<8 | channel(target,mean);
+    }
+
+    private static int channel(int value,int mean) {
+        return Math.min(255, ((value & 255)*255+mean/2)/mean);
+    }
+
+    // Bright honey and flesh exceed the unadjusted mask's maximum mean.
+    // Preserve texture detail and alpha, including transparent skin cutouts.
+    static int brighten(int pixel) {
+        if ((pixel>>>24)==0) return pixel;
+        return pixel & 0xff000000 | highlight(pixel>>16)<<16 | highlight(pixel>>8)<<8 | highlight(pixel);
+    }
+
+    private static int highlight(int value) {
+        return Math.min(255, ((value & 255)*11+5)/10);
+    }
+
     public static int tint(int pixel,int tint,double opacity) {
         int alpha=(int)Math.clamp((pixel>>>24)*(tint>>>24)/255.*opacity,0,255);
         return alpha<<24|((pixel>>16&255)*(tint>>16&255)/255)<<16

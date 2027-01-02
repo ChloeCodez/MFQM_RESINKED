@@ -1,7 +1,10 @@
 package com.mfqm.morefunquicksandmod.client;
 
+import com.mfqm.morefunquicksandmod.gameplay.ResiduePalette;
+
 import com.mfqm.morefunquicksandmod.MFQM;
 import com.mfqm.morefunquicksandmod.ModConfig;
+import com.mfqm.morefunquicksandmod.ModConfig.CoatingEdgeStyle;
 import com.mfqm.morefunquicksandmod.gameplay.QuicksandPhysics;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.CameraType;
@@ -32,6 +35,7 @@ public final class CoatingClientChecks {
     private static boolean running;
     private static volatile boolean ready,reloaded;
     private static int ticks,phase;
+    private static CoatingEdgeStyle savedEdges;
     private static boolean oldFirst,oldCoating,old3d,oldGui,oldGround,oldFirstPersonEnabled;
     private static long submissions,flat;
     private static Object firstPersonConfig,oldHandMode;
@@ -141,8 +145,30 @@ public final class CoatingClientChecks {
                 }
                 case 5->{
                     String[] materials={"mud","sinking_slime","tar","honey"};
+                    if (Boolean.getBoolean("mfqm.compareClay") && ticks<=30) {
+                        String[] clays={"mud","brown_clay","mineral_clay","sinking_clay"};
+                        for(int i=0;i<AVATARS.size();i++){
+                            var state=QuicksandPhysics.state(AVATARS.get(i));
+                            state.coatingType=clays[i];state.coatingLevel=6;state.coatingTicks=1200;
+                        }
+                        if (ticks==30) screenshot(game,"mfqm-clay.png");
+                        return;
+                    }
+                    if (Boolean.getBoolean("mfqm.compareEdges") && ticks<=61) {
+                        if (ticks==1) savedEdges=ModConfig.CLIENT.coatingEdgeStyle.get();
+                        if (ticks==1 || ticks==31) ModConfig.CLIENT.coatingEdgeStyle.set(ticks==31 ? CoatingEdgeStyle.DETAILED : CoatingEdgeStyle.SIMPLE);
+                        if (ticks==61) ModConfig.CLIENT.coatingEdgeStyle.set(savedEdges);
+                        else {
+                            for(int i=0;i<AVATARS.size();i++){
+                                var state=QuicksandPhysics.state(AVATARS.get(i));
+                                state.coatingType=materials[i];state.coatingLevel=5;state.coatingTicks=1200;
+                            }
+                            if (ticks==30 || ticks==60) screenshot(game,ticks==30?"mfqm-straight.png":"mfqm-irregular.png");
+                            return;
+                        }
+                    }
                     for(int i=0;i<AVATARS.size();i++){var s=QuicksandPhysics.state(AVATARS.get(i));s.coatingType=materials[i];s.coatingLevel=10;s.coatingTicks=1200;}
-                    if(ticks<40)return;
+                    if(ticks<(Boolean.getBoolean("mfqm.compareEdges")?100:40))return;
                     for(String family:new String[]{"mud","slime","tar","honey"})require(GlueCoatingRenderer.submissions(family)>20,"actual voxel submissions for "+family);
                     if(FGM)require(FgmCoating.leftCount>fgmBefore,"FGM surfaces restored after reload");
                     fgmBefore=FgmCoating.leftCount;
@@ -381,6 +407,81 @@ public final class CoatingClientChecks {
         return true;
     }
     private static void verifyMasks() {
+        var saved=ModConfig.CLIENT.coatingEdgeStyle.get();
+        MFQM.LOGGER.info("MFQM_COATING_STYLE selected={} simple={} detailed={}",saved,
+                CoatingEdgeStyle.SIMPLE.getTranslatedName().getString(), CoatingEdgeStyle.DETAILED.getTranslatedName().getString());
+        try {
+            for (boolean enabled : new boolean[]{false,true}) {
+                ModConfig.CLIENT.coatingEdgeStyle.set(enabled ? CoatingEdgeStyle.DETAILED : CoatingEdgeStyle.SIMPLE);
+                verifyHeightTiers();
+                verifyEdgePixels(enabled);
+                verifyPalette();
+                for (int level=1; level<=10; level++) {
+                    var mud=new MuddyPlayerLayer.Coating(level,500,"mud");
+                    var brown=new MuddyPlayerLayer.Coating(level,500,"brown_clay");
+                    var mineral=new MuddyPlayerLayer.Coating(level,500,"mineral_clay");
+                    var clay=new MuddyPlayerLayer.Coating(level,500,"sinking_clay");
+                    require(mud.texture().equals(clay.texture()) && mud.texture().equals(mineral.texture()),"clay uses mud mask");
+                    require(mud.color()!=brown.color() && clay.color()==0x7fa09c94 && mineral.color()==0x7f899091,"clay tint and fading");
+                }
+                GlueCoatingRenderer.checkEyeMasks();
+                MFQM.LOGGER.info("MFQM_EDGE_STYLE_CHECK irregular={}",enabled);
+            }
+        } finally {
+            ModConfig.CLIENT.coatingEdgeStyle.set(saved);
+            GlueCoatingRenderer.syncEdgeStyle();
+        }
+    }
+    private static void verifyPalette() {
+        var game=Minecraft.getInstance();
+        require(game.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MUSIC)==0,"test music muted");
+        int count=0;
+        for (String id : ("mud bog dry_quicksand soft_quicksand morass wet_peat brown_clay mineral_clay wax quicksand "
+                +"jungle_quicksand liquid_mire stable_liquid_mire sinky_liquid sinking_slime mucus mire moor sinking_clay "
+                +"tangleroot_moss tar larvae corrupted_sand swallowing_flesh slurry soft_gravel honey liquid_chocolate").split(" ")) {
+            int target=ResiduePalette.rgb(id);
+            require(ClientFootprintTracker.footprintRgb(id,0)==target,"footprint "+id);
+            var coat=new MuddyPlayerLayer.Coating(10,1200,id);
+            var texture=FlatCoatingTextures.texture(coat.texture(),1);
+            var image=((net.minecraft.client.renderer.texture.DynamicTexture)game.getTextureManager().getTexture(texture)).getPixels();
+            int[] sums=new int[3];
+            int covered=0;
+            for(int y=0;y<image.getHeight();y++) for(int x=0;x<image.getWidth();x++) {
+                int pixel=CoatingAppearance.tint(image.getPixel(x,y),coat.color(),1);
+                if ((pixel>>>24)==0) continue;
+                covered++;
+                for(int i=0;i<3;i++) sums[i]+=pixel>>(8*i)&255;
+            }
+            for(int i=0;i<3;i++) require(covered>0 && Math.abs(sums[i]/(double)covered-(target>>(8*i)&255))<2,"mask colour "+id);
+            count++;
+        }
+        MFQM.LOGGER.info("MFQM_PALETTE_CHECK materials={} music=0",count);
+    }
+
+    private static void verifyEdgePixels(boolean enabled) {
+        var game=Minecraft.getInstance();
+        for (String material : new String[]{"mud","sinking_slime","tar","honey","glue"}) {
+            for (int level : new int[]{1,5,9,10}) {
+                var source=new MuddyPlayerLayer.Coating(level,1200,material).texture();
+                var texture=FlatCoatingTextures.texture(source,1);
+                var pixels=((net.minecraft.client.renderer.texture.DynamicTexture)game.getTextureManager().getTexture(texture)).getPixels();
+                try (var stream=game.getResourceManager().getResourceOrThrow(source).open();
+                     var original=com.mojang.blaze3d.platform.NativeImage.read(stream)) {
+                    int removed=0;
+                    for (int y=0;y<pixels.getHeight();y++) for (int x=0;x<pixels.getWidth();x++) {
+                        int before=original.getPixel(x,y), after=pixels.getPixel(x,y);
+                        if (source.getPath().contains("/slimeoverlay_height") || source.getPath().contains("/honeyoverlay_height"))
+                            before=CoatingAppearance.brighten(before);
+                        if (before==after) continue;
+                        require(after==0 && (before>>>24)>0,"edge only removes existing coverage");
+                        removed++;
+                    }
+                    require((removed>0)==(enabled && level<10),"edge toggle "+material+" tier "+level);
+                } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+            }
+        }
+    }
+    private static void verifyHeightTiers() {
         int cases=0;
         for(String material:new String[]{"glue","mud","sinking_slime","tar","honey"})for(boolean slim:new boolean[]{false,true}) {
             int previous=0;

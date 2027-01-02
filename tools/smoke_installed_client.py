@@ -159,8 +159,8 @@ def run_locked(timeout):
             shutil.move(str(old), str(archive))
     options = game / "options.txt"
     saved_options = options.read_text(encoding="utf-8") if options.exists() else None
-    lines = [line for line in (saved_options or "").splitlines() if not line.startswith(("onboardAccessibility:", "pauseOnLostFocus:", "fullscreen:", "lang:", "tutorialStep:"))]
-    options.write_text("\n".join(lines + ["onboardAccessibility:false", "pauseOnLostFocus:false", "fullscreen:false", "lang:zh_cn", "tutorialStep:none"]) + "\n", encoding="utf-8")
+    lines = [line for line in (saved_options or "").splitlines() if not line.startswith(("soundCategory_music:", "onboardAccessibility:", "pauseOnLostFocus:", "fullscreen:", "lang:", "tutorialStep:"))]
+    options.write_text("\n".join(lines + ["soundCategory_music:0.0", "onboardAccessibility:false", "pauseOnLostFocus:false", "fullscreen:false", "lang:zh_cn", "tutorialStep:none"]) + "\n", encoding="utf-8")
     launch = game / "installed-client-java.args"
     launch.write_text(vm + "\n-Dmfqm.installedChecks=true\n-Dfile.encoding=UTF-8\n-Xmx3G\n-cp\n"
                       + java_argument(os.pathsep.join(str(path) for path in classpath)) + "\n" + program + "\n--width\n1280\n--height\n720\n", encoding="utf-8")

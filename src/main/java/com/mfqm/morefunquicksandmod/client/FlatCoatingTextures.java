@@ -38,7 +38,9 @@ final class FlatCoatingTextures {
         var key=new Key(source,intensity,null,Long.toHexString(eyes));var old=CACHE.get(key);
         if(old!=null){old.used=frame;return old.texture;}
         try(var stream=Minecraft.getInstance().getResourceManager().getResourceOrThrow(source).open()) {
-            var image=NativeImage.read(stream);double factor=intensity/128.;
+            var image=NativeImage.read(stream);
+            GlueCoatingRenderer.prepareMask(source,image);
+            double factor=intensity/128.;
             for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++) {
                 if (EyeMask.clear(eyes,(x+.5)*64/image.getWidth(),(y+.5)*32/image.getHeight())) {
                     image.setPixel(x,y,0);

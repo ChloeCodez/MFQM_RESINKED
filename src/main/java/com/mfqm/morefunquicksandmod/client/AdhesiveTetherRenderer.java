@@ -1,5 +1,7 @@
 package com.mfqm.morefunquicksandmod.client;
 
+import com.mfqm.morefunquicksandmod.gameplay.ResiduePalette;
+
 import com.mfqm.morefunquicksandmod.ModConfig;
 import com.mfqm.morefunquicksandmod.entity.AdhesiveTetherEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -175,10 +177,7 @@ public final class AdhesiveTetherRenderer extends EntityRenderer<AdhesiveTetherE
         }
         int rgb=switch(entity.material()) {
             case "glue","sticky_board"->entity.color()&0xffffff;
-            case "tar"->0x201711;
-            case "honey","wax"->0xd99b25;
-            case "sinking_slime","mucus","sinky_liquid"->0x91b34a;
-            default->0x70513a;
+            default->ResiduePalette.rgb(entity.material());
         };
         float strength=entity.strength();
         int alpha=Float.isFinite(strength)?(int)(255*Math.clamp(strength,.2F,1F)*(1-recoil)*CoatingAppearance.strandOpacity(entity.material())):0;
@@ -194,7 +193,7 @@ public final class AdhesiveTetherRenderer extends EntityRenderer<AdhesiveTetherE
         FirstPersonTetherProof.tether(pose,state.foot,state.side,state.local);
         // Capture immutable values: a deferred callback must never retain the reused mutable render state.
         var strands=state.strands;var packed=state.packedStrands;var membrane=state.membrane;
-        int light=state.lightCoords,color=CoatingAppearance.tint(state.color,0xffebebeb,1);
+        int light=state.lightCoords,color=state.color;
         double textureOpacity=.70;
         collector.submitCustomGeometry(pose,RenderTypes.entityTranslucent(TranslucentGeometry.TEXTURE),(matrix,vertices)->{
             if(packed!=null)packed.emitAll(vertices,matrix,color,light,textureOpacity);

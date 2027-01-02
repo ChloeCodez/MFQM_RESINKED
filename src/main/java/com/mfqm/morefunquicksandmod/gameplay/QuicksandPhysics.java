@@ -655,7 +655,11 @@ public final class QuicksandPhysics {
         // in Post lets ordinary water acceleration move first and bypass viscosity.
         living.setDeltaMovement(velocity.x*retention,vertical,velocity.z*retention);
         double inputScale=binding.isEmpty()?motion.result.horizontalScale():AdhesiveMotion.inputScale(binding,contact==null?0:contact.depth,state.adhesiveStrength,SyncedAdhesiveConfig.viscosity(binding,client));
-        float acceleration=(float)(.02*movementSpeedWithoutDrag(living)/.1*inputScale);
+        double walkSpeed = movementSpeedWithoutDrag(living);
+        float acceleration=(float)(.02*walkSpeed/.1*inputScale);
+        if (living instanceof Player && contact != null && binding.isEmpty() && !rescued && !external) {
+            acceleration = (float)(walkSpeed * contact.material.playerTraction(inputScale));
+        }
         living.moveRelative(acceleration,new Vec3(input.x,0,input.z));
         living.setDeltaMovement(living.getDeltaMovement().add(force));
         Vec3 requested=living.getDeltaMovement().add(remainder.x,0,remainder.z);
@@ -807,7 +811,10 @@ public final class QuicksandPhysics {
         int level = SinkingMotion.coatingLevel(contact.depth, living.getDimensions(net.minecraft.world.entity.Pose.STANDING).height());
         if (level >= state.coatingLevel || state.coatingTicks < 40) {
             state.coatingLevel = level;
-            state.coatingType = contact.material.id;
+            // Mineral Clay shares Brown Clay's registry ID. Preserve its appearance
+            // after leaving the block and when the coating is sent to other clients.
+            state.coatingType = contact.material == SinkingMaterial.BROWN_CLAY
+                    && MediumReactions.variant(contact.block) >= 4 ? "mineral_clay" : contact.material.id;
             if (contact.material == SinkingMaterial.GLUE) {
                 state.glueColor = GlueColors.colorOfBlockId(id(contact.block)).getId();
             }

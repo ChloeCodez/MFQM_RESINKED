@@ -1,5 +1,7 @@
 package com.mfqm.morefunquicksandmod.client;
 
+import com.mfqm.morefunquicksandmod.gameplay.ResiduePalette;
+
 import com.mfqm.morefunquicksandmod.MFQM;
 import com.mfqm.morefunquicksandmod.ModConfig;
 import com.mfqm.morefunquicksandmod.gameplay.GlueColors;
@@ -26,6 +28,7 @@ public final class MuddyPlayerLayer extends RenderLayer<AvatarRenderState,Player
         public static Coating snapshot(SinkingState state){return new Coating(state.coatingLevel,state.coatingTicks,state.coatingType,state.glueColor);}
         public boolean glue(){return GlueColors.isGlueId(material) || material.equals("sticky_board");}
         public Identifier texture() {
+            GlueCoatingRenderer.syncEdgeStyle();
             boolean slimy=java.util.Set.of("sinking_slime","sinky_liquid","swallowing_flesh","meat","mucus","tar","honey","wax","larvae").contains(material);
             String family=glue()?"glueoverlay":switch(material){case "tar"->"taroverlay";case "honey","wax"->"honeyoverlay";default->slimy?"slimeoverlay":"mudoverlay";};
             return Identifier.fromNamespaceAndPath(MFQM.MOD_ID,"textures/entity/mudoverlays/"+family+"_height"+Mth.clamp(level-1,0,9)+".png");
@@ -37,7 +40,7 @@ public final class MuddyPlayerLayer extends RenderLayer<AvatarRenderState,Player
                         ?GlueColors.colorOfBlockId(material):GlueColors.byId(glueColor);
                 rgb=GlueColors.coatingRgb(color);
             } else {
-                rgb=switch(material){case "tar"->0x191413;case "sinking_slime","mucus"->0x8bac43;case "honey","wax"->0xd59926;case "swallowing_flesh","meat"->0x99403d;case "quicksand","soft_quicksand"->0xbcb28d;default->0x665243;};
+                rgb=CoatingAppearance.maskTint(ResiduePalette.rgb(material),CoatingAppearance.family(material));
             }
             return (Mth.clamp((int)(255*Math.min(1,ticks/1000F)),0,255)<<24)|rgb;
         }

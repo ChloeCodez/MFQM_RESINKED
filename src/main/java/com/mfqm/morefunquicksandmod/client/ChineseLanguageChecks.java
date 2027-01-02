@@ -15,6 +15,20 @@ final class ChineseLanguageChecks {
         var factory=container.getCustomExtension(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class).orElseThrow();
         require(factory.createScreen(container,game.screen)!=null,"configuration screen factory");
         JsonObject english=read(game,"en_us"),chinese=read(game,"zh_cn");
+        var heading = java.util.Arrays.stream(game.options.keyMappings)
+                .filter(key -> key.getName().equals("key.mfqm.eyes")).findFirst().orElseThrow().getCategory().label();
+        String category = ((net.minecraft.network.chat.contents.TranslatableContents)heading.getContents()).getKey();
+        require(!heading.getString().equals(category), "untranslated controls heading " + category);
+        MFQM.LOGGER.info("MFQM_CONTROLS_LABEL {} = {}", category, heading.getString());
+        for (var locale : java.util.List.of(english,chinese,read(game,"ru_ru"))) {
+            require(locale.has(category) && !locale.get(category).getAsString().isBlank(), "controls heading " + category);
+            var names = new java.util.HashSet<String>();
+            for (var stack : com.mfqm.morefunquicksandmod.registry.ModCreativeTabs.MFQM_TAB.get().getDisplayItems()) {
+                if (!(stack.getItem() instanceof com.mfqm.morefunquicksandmod.item.LegacyBlockItem)) continue;
+                var key = stack.getItem().getDescriptionId();
+                require(locale.has(key) && names.add(locale.get(key).getAsString().strip()),"missing or duplicate creative block label "+key);
+            }
+        }
         for(var entry:english.entrySet()) {
             require(chinese.has(entry.getKey()),"Chinese translation missing: "+entry.getKey());
             require(formats(entry.getValue().getAsString()).equals(formats(chinese.get(entry.getKey()).getAsString())),

@@ -134,6 +134,9 @@ public final class PhysicsPortChecks {
             rising.discard();
             passed.add("rising entity receives a randomized quicksand suction impulse in a real block column");
             pig.setPos(origin.getX() + .5, origin.getY() + .2, origin.getZ() + .5);
+            // A newly positioned probe still has its spawn coordinates as the last tick.
+            // Discard that displacement so a teleport cannot trigger a random footing jump.
+            pig.setOldPosAndRot();
             var state = QuicksandPhysics.state(pig);
             require(QuicksandPhysics.findContact(pig, level) != null, "physical body contact");
             pig.setDeltaMovement(.2, 0, .2);

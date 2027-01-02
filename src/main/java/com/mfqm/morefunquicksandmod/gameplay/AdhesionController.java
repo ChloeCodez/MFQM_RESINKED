@@ -59,17 +59,12 @@ public final class AdhesionController {
     }
     private static int tetherColor(ServerLevel level, BlockPos pos, String material) {
         if (material.equals("sticky_board")) {
-            return GlueColors.tetherRgb(boardColor(level.getBlockState(pos)));
+            return ResiduePalette.glueRgb(GlueColors.coatingRgb(boardColor(level.getBlockState(pos))));
         }
         if (material.equals("glue")) {
-            return GlueColors.tetherRgb(GlueColors.colorOfBlockId(QuicksandPhysics.id(level.getBlockState(pos))));
+            return ResiduePalette.glueRgb(GlueColors.coatingRgb(GlueColors.colorOfBlockId(QuicksandPhysics.id(level.getBlockState(pos)))));
         }
-        return switch (material) {
-            case "tar" -> 0x201711;
-            case "honey", "wax" -> 0xd99b25;
-            case "sinking_slime", "mucus", "sinky_liquid" -> 0x91b34a;
-            default -> 0xf5f4ee;
-        };
+        return ResiduePalette.rgb(material);
     }
     public static BlockPos boardUnder(LivingEntity entity,net.minecraft.world.level.Level level) {
         if(!boardTarget(entity))return null;

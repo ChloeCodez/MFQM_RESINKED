@@ -125,6 +125,27 @@ public final class MfqmClient {
         var item=event.getItemStack().getItem();
         String id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getPath();
         if(!net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).getNamespace().equals(MFQM.MOD_ID))return;
+        int split = id.indexOf("_variant_");
+        String family = split < 0 ? id : id.substring(0,split);
+        String variantHint = switch (family) {
+            case "mud" -> "mud_depth_" + (split < 0 ? "0" : id.substring(split+9));
+            case "morass" -> id.equals("morass") ? "moor_edge" : "moor_grade";
+            case "sinking_rug" -> "rug_color";
+            case "tendrils" -> "tendril_style";
+            case "wax_wood" -> "wax_log";
+            case "moor_grass" -> id.endsWith("_4") ? "berry_growth" : id.endsWith("_5") ? "berry_pick" : null;
+            case "blossom", "meat_wall" -> switch (id) {
+                case "blossom_variant_11" -> "plant_growth";
+                case "meat_wall_variant_10" -> "gland";
+                case "blossom_variant_6", "blossom_variant_7", "blossom_variant_8", "blossom_variant_9",
+                     "meat_wall_variant_6", "meat_wall_variant_7", "meat_wall_variant_8", "meat_wall_variant_9" -> "mouth_side";
+                default -> "wall_decor";
+            };
+            case "blossom_slab" -> "wall_decor";
+            default -> null;
+        };
+        if (variantHint != null) event.getToolTip().add(net.minecraft.network.chat.Component
+                .translatable("tooltip.mfqm." + variantHint).withStyle(net.minecraft.ChatFormatting.GRAY));
         String[] hints=switch(id) {
             case "glue_bucket" -> new String[]{"tooltip.mfqm.glue"};
             case "sticky_board" -> new String[]{"tooltip.mfqm.sticky_board"};

@@ -142,6 +142,12 @@ public final class ModItems {
     public static Map<String, Supplier<Item>> entries() { return Collections.unmodifiableMap(ENTRIES); }
     public static boolean isCreativeVisible(String id) {
         if (id.equals("rescuing") || id.equals("sandstone_trap") || id.equals("vore_hole") || id.equals("meat_hole")) return false;
+        // Same render and placement behavior as the retained item. Keep all IDs for saves and drops.
+        if (switch (id) {
+            case "soft_snow_variant_1", "moor_grass_variant_1", "moor_grass_variant_2",
+                    "blossom_slab_variant_2", "blossom_slab_variant_3", "blossom_slab_variant_4" -> true;
+            default -> false;
+        }) return false;
         // Clay textures and log axes are placement states, not separately obtainable grades.
         if (id.startsWith("brown_clay_variant_") || id.startsWith("wax_wood_variant_")) return id.endsWith("_4");
         return true;

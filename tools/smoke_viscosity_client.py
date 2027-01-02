@@ -116,8 +116,8 @@ def run_locked(game, timeout, creative_ground_traps, fail_fast, flight_controls,
     options = game / "options.txt"
     saved_options = options.read_text(encoding="utf-8") if options.exists() else None
     lines = [line for line in (saved_options or "").splitlines()
-             if not line.startswith(("onboardAccessibility:", "pauseOnLostFocus:", "fullscreen:", "lang:"))]
-    options.write_text("\n".join(lines + ["onboardAccessibility:false", "pauseOnLostFocus:false", "fullscreen:false", "lang:zh_cn"]) + "\n", encoding="utf-8")
+             if not line.startswith(("soundCategory_music:", "onboardAccessibility:", "pauseOnLostFocus:", "fullscreen:", "lang:"))]
+    options.write_text("\n".join(lines + ["soundCategory_music:0.0", "onboardAccessibility:false", "pauseOnLostFocus:false", "fullscreen:false", "lang:zh_cn"]) + "\n", encoding="utf-8")
     launch = game / "viscosity-client-java.args"
     launch.write_text(viscosity_vm(vm, creative_ground_traps, fail_fast, flight_controls, bounded_only, board_visual, actions_only, coating_only, skin_layers, coating_visual, first_person, dynamic_only, dynamic_visual, animations, visual_only) + "\n-Dfile.encoding=UTF-8\n-Xmx3G\n-cp\n"
                       + java_argument(os.pathsep.join(str(path) for path in classpath)) + "\n" + program
